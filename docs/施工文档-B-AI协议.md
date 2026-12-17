@@ -43,7 +43,7 @@ async def generate_unit_plan(skill_id: str, skill_name: str, skill_description: 
 async def generate_unit_lesson(skill_id: str, unit: UnitPlanItem, skill_name: str) -> UnitLessonDoc
 ```
 
-失败统一抛 `AIGenerationError(code="AI_FORMAT_INVALID", errors=[...])`，由 C 转 422。
+失败统一抛 `AIGenerationError(message: str, errors: list[str] | None = None)`（见 `app/ai/models.py`），由 C 的异常处理器转成 `422 AI_FORMAT_INVALID`（`details.errors` 就是这里的 `errors`）。**不要自己定义异常类型，也不要返回 HTTP 状态码。**
 
 **一句话原则**：模型输出永远不可信，你的价值在于"把不可信的文本变成可信的对象，或者明确报错"。
 
@@ -51,24 +51,23 @@ async def generate_unit_lesson(skill_id: str, unit: UnitPlanItem, skill_name: st
 
 ## 1. 任务清单
 
-### B0 模块骨架
+### B0 模块骨架（**已就位，只核对**）
 
 ```
 backend/app/ai/
 ├─ __init__.py
-├─ models.py        # Pydantic 结构模型（SkillTreeDoc / UnitPlanDoc / UnitLessonDoc 及各子结构）
-├─ parser.py        # 词法 + 状态机，只做结构，不做业务规则
-├─ validators.py    # T1—T8 / U1—U6 / L1—L12 业务校验
-├─ prompts/
-│  ├─ system.txt
-│  ├─ skill_tree.txt  unit_plan.txt  unit_lesson.txt
-│  └─ fewshots/       # 三段各一份合法样例（从协议文档抄，别改写）
-├─ client.py        # 模型调用封装（httpx、超时、截断判断、重试、日志）
-├─ service.py       # 上面三个函数
-└─ eval.py          # 离线评测脚本
+├─ models.py        # Pydantic 结构模型（SkillTreeDoc / UnitPlanDoc / UnitLessonDoc 及各子结构）——契约，只加不改
+├─ fake.py          # 预置假数据（AI_MODE=fake 时 service 直接返回它）
+├─ parser.py        # ★ 待写：parse_skill_tree / parse_unit_plan / parse_unit_lesson / strip_code_fence
+├─ validators.py    # ★ 待写：RuleError / validate_skill_tree / validate_unit_plan / validate_unit_lesson
+├─ prompts.py       # 提示词：SYSTEM + skill_tree_prompt / unit_plan_prompt / unit_lesson_prompt（待补少样本）
+├─ client.py        # 已写：call_llm（httpx、401/403 不重试、429/5xx/超时退避、LLMResult）
+├─ service.py       # 已写：三个 generate_* + _generate（截断重试、带错误重试 1 次）
+└─ （待建）eval.py  # 离线评测脚本
 ```
 
-- **判据**：`python -c "from app.ai.service import generate_skill_tree"` 不报错
+- 注意：提示词是 **`prompts.py` 里的字符串常量/函数**，不是 `prompts/` 目录下的 txt；`parser.py` 里的 `TODO` 常量就是给你留的坑位。
+- **判据**：`cd backend; .venv\Scripts\python.exe -c "from app.ai.service import generate_skill_tree"` 不报错（现状已满足）
 
 ### B1 词法与行规则
 
@@ -104,22 +103,22 @@ backend/app/ai/
 - **判据**：同一输入跑 3 次，结构合法率 ≥ 2/3（温度 0.3）
 - **纪律**：提示词改动要在 PR 里写"改了什么、为什么、通过率怎么变"，这就是 ACU 的素材
 
-### B5 模型调用封装 `client.py`
+### B5 模型调用封装 `client.py`（**已写好，别重写**）
 
-- `httpx` 超时 45s；`temperature=0.3`（lesson 可 0.5）
-- `max_tokens`：技能树 1200 / 单元目录 900 / 单元文档 2000
-- `finish_reason == "length"` → 判为截断，直接重试（不算格式错误）
-- **解析前先剥离 ```` ``` ```` 围栏**（模型很爱加，虽然提示词已经禁止）
-- 失败重试**恰好 1 次**，第二次提示里带上具体校验错误与上次输出
-- 每次调用写一行 JSONL：`call_id / doc_type / attempt / latency_ms / finish_reason / parse_ok / rule_errors / content_hash`
+现状：`call_llm(prompt, *, max_tokens, temperature=0.3, timeout_s=None) -> LLMResult{text, finish_reason, latency_ms, model}`；401/403 直接抛错不重试，429/5xx/超时按 `llm_max_attempts`（默认 2）退避重试；未配 `LLM_API_KEY` 时抛 `AIGenerationError`。
 
-- **判据**：能用一个本地假服务（返回固定文本）跑通"成功 / 格式错→重试 / 截断→重试 / 两次都错→抛错"四条路径
+你只需补两处：
 
-### B6 service 三函数
+- 每次调用打一行日志（`call_id / doc_type / attempt / latency_ms / finish_reason / parse_ok / rule_errors / content_hash`）——当前只有 `log` 对象，没落日志
+- 若 `finish_reason=="length"` 的截断处理想细调，改 `service._generate` 之前先告诉 C（那文件算共管）
 
-按 0 节签名实现：装配提示词 → 调用 → 解析 → 校验 → 失败重试 → 返回对象。**不碰数据库、不生成 id、不做权限。**
+- **判据**：本地起一个返回固定文本的假服务，跑通"成功 / 格式错→重试 / 截断→重试 / 两次都错→抛错"四条路径
 
-- **判据**：C 用你的 stub 能跑通接口；换成真的能跑通一条完整链路
+### B6 service 三函数（**已写好**）
+
+`generate_skill_tree` / `generate_unit_plan` / `generate_unit_lesson` 与 `_generate` 均在 `service.py`。`AI_MODE=fake` 走 `fake.py`，`AI_MODE=real` 走 `_generate`（解析失败/校验失败/截断都带错误信息重试 1 次，仍失败抛 `AIGenerationError`）。**不碰数据库、不生成 id、不做权限。**
+
+- **判据**：`AI_MODE=fake` 下 C 的 13 个测试全绿（已满足）；`AI_MODE=real` 下等你把 `parser.py` / `validators.py` 补完才能跑通
 
 ### B7 测试（你的跨模块工程任务：测试设施）
 
@@ -127,6 +126,7 @@ backend/app/ai/
 - 校验器：每条规则 1 个反例
 - 畸形样例必含：缺 `END_DOC`、`BODY` 内含 `END_BODY` 之外的保留标记、```` ``` ```` 包裹、字段乱序、全角冒号、超长 `BODY`
 - 提供 `pytest` 夹具：`fake_llm`（按文本返回）、`fixtures/*.txt`（合法与畸形样例各一套）
+- 现有设施可复用：`tests/conftest.py`（设 `AI_MODE=fake` + `DATABASE_URL=sqlite:///./test_stepwise.db`，session 级 `client`）；你的解析器用例直接 `pytest tests/test_ai_parser.py` 跑
 
 - **判据**：`pytest -q` 全绿；覆盖率 ≥ 80%（`pytest --cov=app.ai`）
 
@@ -136,14 +136,11 @@ backend/app/ai/
 
 - **判据**：能出表格；一次通过率 ≥ 80%（低于就回去改提示词，别改校验器放水）
 
-### B9 给 C 的 stub
+### B9 给 C 的 stub（**已被 `AI_MODE=fake` 取代，本条作废**）
 
-```python
-class FakeAIService:
-    """返回固定合法文档，供 C 在真模型就绪前联调"""
-```
+原来设计是 `class FakeAIService` 加依赖注入。落地时改成了更简单的一套：**`settings.ai_mode` 一个开关**——`fake` 时三个 `generate_*` 直接返回 `fake.py` 的预置数据，`real` 时走真模型。C 的代码一行都不用改，只改 `.env` 的 `AI_MODE`。
 
-- **判据**：C 只改一个依赖注入开关就能切换真假
+所以这一条你**不用做**，只需保证：改 `fake.py` 的预置数据时，它仍然能通过你自己写的 `validate_*`（否则 `AI_MODE=fake` 演示时会出现"假数据自己不合法"的尴尬）。
 
 ### B10 给 A 的 Playwright 骨架
 
@@ -159,7 +156,7 @@ class FakeAIService:
 | --- | --- | --- |
 | 你等 C | 无。你的入参都是普通字段 | — |
 | 你等 B？ | 你就是 B | — |
-| 你给 C | 三个函数 + `AIGenerationError` + `FakeAIService` | 第一天就把 stub 交出去，别让 C 等 |
+| 你给 C | 三个函数 + `AIGenerationError` + `AI_MODE=fake` 假数据 | 都已就位，C 已在用 |
 | 你给 A | `data-testid` 清单对应的 E2E 文件 | 与 A 对齐命名后即可写 |
 
 ---

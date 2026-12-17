@@ -563,4 +563,5 @@ async def generate_unit_lesson(skill_id: str, unit: UnitPlanItem, skill_name: st
 ```
 
 - `ai` 层不碰数据库、不做权限、不生成 id（id 由模型给，服务层校验唯一后原样使用）。
-- 失败统一抛 `AIGenerationError(code="AI_FORMAT_INVALID", errors=[...])`，由 C 的异常处理器转成 422。
+- 失败统一抛 `AIGenerationError(message, errors=[...])`（`app/ai/models.py`），由 C 的异常处理器转成 `422 AI_FORMAT_INVALID`。
+- `AI_MODE=fake` 时三个函数直接返回 `app/ai/fake.py` 的预置文档，不经过解析器；**因此 B 写完 parser/validators 后要顺手跑一遍 `AI_MODE=fake` 的数据，确认它能通过自己的校验**。

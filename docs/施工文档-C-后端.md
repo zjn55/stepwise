@@ -60,7 +60,7 @@
 
 请求/响应 Pydantic 模型，字段名与 `接口契约.md` 第 2 节**一字不差**；枚举用 `Literal`，不用裸 `str`。
 
-- **判据**：`/docs` 里的 schema 与契约逐字段对得上；前端 `types/api.ts` 能直接照抄
+- **判据**：`/docs` 里的 schema 与契约逐字段对得上；前端 `src/api/types.ts` 能直接照抄
 
 ### C3 用户中间件
 
@@ -122,7 +122,7 @@
 
 判分、幂等、归属校验、`strip_answers`、恢复不重生成（AI 调用计数为 0）。
 
-- **判据**：`pytest -q` 全绿；AI 层一律用 B 的 `FakeAIService`，不打真模型
+- **判据**：`pytest -q` 全绿；AI 层一律 `AI_MODE=fake`（`conftest.py` 已设），不打真模型
 
 ### C11 构建部署（你的跨模块工程任务）
 
@@ -139,8 +139,8 @@
 
 | 方向 | 内容 | 没有时怎么办 |
 | --- | --- | --- |
-| 你等 B | 三个生成函数 + `AIGenerationError` | 第一天用 `FakeAIService` 顶着，别停 |
-| 你给 A | 8 个接口的真实响应 | 契约已冻结，A 用 mock 先跑 |
+| 你等 B | 三个生成函数 + `AIGenerationError` | 用 `AI_MODE=fake` 顶着，别停（`app/ai/fake.py` 已提供假数据） |
+| 你给 A | 9 个接口的真实响应（已可用） | 契约已冻结，A 用 mock 先跑 |
 | 你给 B | 无（B 不需要数据库） | — |
 | 你给全员 | 线上地址、环境变量说明、CI 结果 | W3 交付 |
 
@@ -150,7 +150,7 @@
 
 - [ ] `pytest -q` 全绿
 - [ ] `ruff check .` / `ruff format --check .` 通过
-- [ ] 契约 8 个接口在 `/docs` 里全部可调
+- [x] 契约 9 个接口在 `/docs` 里全部可调
 - [ ] 响应里没有 `answer` / `explanation`（接口 5）
 - [ ] 越权读别人的 course 返回 404
 - [ ] 重复点击生成只落一条数据

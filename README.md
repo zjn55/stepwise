@@ -60,7 +60,7 @@
 ## 5. 技术架构
 
 ```
-React 18 + TS + Vite (Tailwind, Zustand, react-router)
+React 18 + TS + Vite (Tailwind, react-router)
         │  fetch  /api/*   只认 JSON
         ▼
 FastAPI
@@ -135,22 +135,22 @@ npm run dev
 - 分支：`main`（可部署）+ `feat/frontend-*` / `feat/ai-format-*` / `feat/backend-*` / `fix/*`
 - 流程：从最新 `main` 切分支 → 只改自己负责目录 → 本地自检 → push → PR → 至少一人 review → 合并
 - 合并前必须：`tsc --noEmit`、`eslint`、`ruff check`、`pytest` 全绿，且 `main` 能启动
-- 整合规则：`types/` 与 `schemas/` 由 C 维护，改动需 PR 说明
+- 整合规则：`frontend/src/api/types.ts` 与 `backend/app/schemas.py` 由 C 维护，改动需 PR 说明
 
 ## 10. 关键文档
 
 | 文档 | 内容 |
 | --- | --- |
 | [`docs/施工文档.md`](docs/施工文档.md) | 共用总纲：需求、架构、数据模型、总流程、测试、部署、验收 |
-| [`docs/施工文档-A-前端.md`](docs/施工文档-A-前端.md) | A 的个人施工手册（12 个任务 + 判据 + 自查） |
+| [`docs/施工文档-A-前端.md`](docs/施工文档-A-前端.md) | A 的个人施工手册（13 个任务 + 判据 + 自查；§0 说明哪些已就位） |
 | [`docs/施工文档-B-AI协议.md`](docs/施工文档-B-AI协议.md) | B 的个人施工手册（11 个任务 + 判据 + 自查） |
 | [`docs/施工文档-C-后端.md`](docs/施工文档-C-后端.md) | C 的个人施工手册（12 个任务 + 判据 + 自查） |
 | [`docs/接口契约.md`](docs/接口契约.md) | 9 个接口的请求响应、错误码、幂等规则（v1.1） |
 | [`docs/模块交接与接口定义.md`](docs/模块交接与接口定义.md) | **三人交接的唯一依据**：逐接口 JSON 示例、B→C 函数签名、A→B 的 testid、文件归属、联调命令 |
 | [`docs/AI输出协议.md`](docs/AI输出协议.md) | 三段文本协议、校验规则、提示词模板 |
-| [`docs/分工与任务清单.md`](docs/分工与任务清单.md) | 分工表、WBS 勾选、PR 模板、周节奏 |
-| `docs/adr/` | ADR-001 ~ ADR-005 |
-| `docs/acu/` | ACU-01 ~ ACU-05 |
+| [`docs/分工与任务清单.md`](docs/分工与任务清单.md) | 分工表、WBS 勾选（含进度快照）、PR 模板、周节奏 |
+| `docs/adr/`（待建） | ADR-001 ~ ADR-005 |
+| `docs/acu/`（待建） | ACU-01 ~ ACU-05 |
 
 ## 11. 当前进度
 
