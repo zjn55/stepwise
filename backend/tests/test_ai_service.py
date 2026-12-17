@@ -1,4 +1,6 @@
 import asyncio
+import json
+import logging
 import pathlib
 
 import pytest
@@ -165,6 +167,23 @@ def test_code_fence_wrapped_reply_is_accepted(monkeypatch, real_mode):
     assert len(calls) == 1
 
 
+def test_unit_lesson_prompt_carries_skill_and_unit_ids(monkeypatch, real_mode):
+    """回归：提示词必须告诉模型原样写回 SKILL_ID / UNIT_ID，否则首轮会因 L1 串题失败。"""
+    reply = (
+        load("valid_unit_lesson.txt")
+        .replace("SKILL_ID: sk_permissions", "SKILL_ID: sk_custom")
+        .replace("UNIT_ID: unit_01", "UNIT_ID: unit_07")
+    )
+    calls = fake_llm(monkeypatch, [(reply, "stop")])
+    unit = unit_fixture().model_copy(update={"unit_id": "unit_07"})
+    doc = asyncio.run(service.generate_unit_lesson("sk_custom", unit, "权限"))
+    assert isinstance(doc, UnitLessonDoc)
+    assert len(calls) == 1
+    prompt = calls[0]
+    assert "SKILL_ID 写 sk_custom" in prompt
+    assert "UNIT_ID 写 unit_07" in prompt
+
+
 # --------------------------------------------------------------------------
 # fake 模式：不调模型，直接返回预置数据
 # --------------------------------------------------------------------------
@@ -176,3 +195,93 @@ def test_fake_mode_does_not_call_llm(monkeypatch):
     doc = asyncio.run(service.generate_skill_tree("t", "jd"))
     assert isinstance(doc, SkillTreeDoc)
     assert calls == []
+
+
+# --------------------------------------------------------------------------
+# 结构化日志：每次调用模型打一行 ai_call {json}
+# --------------------------------------------------------------------------
+
+LOGGER = "ai.service"
+
+
+def ai_logs(caplog) -> list[dict]:
+    out = []
+    for r in caplog.records:
+        if r.name == LOGGER and r.getMessage().startswith("ai_call "):
+            out.append(json.loads(r.getMessage()[len("ai_call ") :]))
+    return out
+
+
+def test_success_logs_one_structured_line(monkeypatch, real_mode, caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    fake_llm(monkeypatch, [(load("valid_skill_tree.txt"), "stop")])
+    asyncio.run(service.generate_skill_tree("t", "jd"))
+    logs = ai_logs(caplog)
+    assert len(logs) == 1
+    rec = logs[0]
+    assert rec["doc_type"] == "skill_tree"
+    assert rec["attempt"] == 1
+    assert rec["finish_reason"] == "stop"
+    assert rec["parse_ok"] is True
+    assert rec["rule_errors"] == []
+    assert len(rec["content_hash"]) == 12
+    assert len(rec["call_id"]) == 12
+    assert isinstance(rec["latency_ms"], int)
+
+
+def test_retry_logs_share_call_id_and_differ_in_attempt(monkeypatch, real_mode, caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    fake_llm(monkeypatch, [("不合规", "stop"), (load("valid_skill_tree.txt"), "stop")])
+    asyncio.run(service.generate_skill_tree("t", "jd"))
+    logs = ai_logs(caplog)
+    assert [r["attempt"] for r in logs] == [1, 2]
+    assert logs[0]["call_id"] == logs[1]["call_id"]
+    assert logs[0]["parse_ok"] is False and logs[0]["rule_errors"] == []
+    assert logs[1]["parse_ok"] is True and logs[1]["rule_errors"] == []
+    assert logs[0]["content_hash"] != logs[1]["content_hash"]
+
+
+def test_validation_failure_logs_rule_errors(monkeypatch, real_mode, caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    bad = load("valid_unit_plan.txt").replace(
+        "SKILL_ID: sk_permissions", "SKILL_ID: sk_wrong"
+    )
+    fake_llm(monkeypatch, [(bad, "stop"), (load("valid_unit_plan.txt"), "stop")])
+    asyncio.run(service.generate_unit_plan("sk_permissions", "权限", "说明", "JD"))
+    logs = ai_logs(caplog)
+    assert logs[0]["doc_type"] == "unit_plan"
+    assert logs[0]["parse_ok"] is True
+    assert any("[U1]" in e for e in logs[0]["rule_errors"])
+    assert logs[1]["rule_errors"] == []
+
+
+def test_truncation_logs_finish_reason_length(monkeypatch, real_mode, caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    fake_llm(
+        monkeypatch,
+        [
+            (load("valid_unit_lesson.txt"), "length"),
+            (load("valid_unit_lesson.txt"), "stop"),
+        ],
+    )
+    asyncio.run(service.generate_unit_lesson("sk_permissions", unit_fixture(), "权限"))
+    logs = ai_logs(caplog)
+    assert logs[0]["finish_reason"] == "length"
+    assert logs[0]["parse_ok"] is False and logs[0]["rule_errors"] == []
+    assert logs[1]["doc_type"] == "unit_lesson" and logs[1]["parse_ok"] is True
+
+
+def test_transport_error_logged_then_reraised(monkeypatch, real_mode, caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+
+    async def _boom(prompt, *, max_tokens, temperature=0.3, timeout_s=None):
+        raise AIGenerationError("模型服务不可用（HTTP 500）")
+
+    monkeypatch.setattr(service, "call_llm", _boom)
+    with pytest.raises(AIGenerationError):
+        asyncio.run(service.generate_skill_tree("t", "jd"))
+    logs = ai_logs(caplog)
+    assert len(logs) == 1
+    assert logs[0]["finish_reason"] == "error"
+    assert logs[0]["parse_ok"] is False
+    assert "HTTP 500" in logs[0]["error"]

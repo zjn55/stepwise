@@ -4,7 +4,10 @@ AI_MODE=fake 直接返回预置文档（联调 / 演示兜底）；
 AI_MODE=real 走「拼提示 → 调用 → 解析 → 校验 → 失败重试 1 次」。
 """
 
+import hashlib
+import json
 import logging
+import uuid
 
 from ..config import settings
 from . import fake, prompts
@@ -36,7 +39,11 @@ async def generate_skill_tree(job_title: str, job_description: str) -> SkillTree
 
     prompt = prompts.skill_tree_prompt(job_title, job_description)
     return await _generate(
-        prompt, MAX_TOKENS["skill_tree"], parse_skill_tree, validate_skill_tree
+        prompt,
+        MAX_TOKENS["skill_tree"],
+        parse_skill_tree,
+        validate_skill_tree,
+        doc_type="skill_tree",
     )
 
 
@@ -55,6 +62,7 @@ async def generate_unit_plan(
         MAX_TOKENS["unit_plan"],
         parse_unit_plan,
         lambda doc: validate_unit_plan(doc, skill_id=skill_id),
+        doc_type="unit_plan",
     )
 
 
@@ -66,7 +74,9 @@ async def generate_unit_lesson(
         return fake.fake_unit_lesson(skill_id, unit.unit_id, unit.title)
 
     prompt = prompts.unit_lesson_prompt(
+        skill_id,
         skill_name,
+        unit.unit_id,
         unit.title,
         unit.learning_objectives,
         unit.scope,
@@ -82,11 +92,22 @@ async def generate_unit_lesson(
             unit_id=unit.unit_id,
             plan_unit_ids={unit.unit_id},
         ),
+        doc_type="unit_lesson",
     )
 
 
-async def _generate(prompt: str, max_tokens: int, parse, validate):
+def _log_call(**fields) -> None:
+    """每次向模型发请求打一行结构化 JSON 日志（前缀 ai_call），便于统计一次通过率。"""
+    log.info(
+        "ai_call %s", json.dumps(fields, ensure_ascii=False, separators=(",", ":"))
+    )
+
+
+async def _generate(
+    prompt: str, max_tokens: int, parse, validate, *, doc_type: str = "unknown"
+):
     """通用链路：调用 → 解析 → 校验 → 失败带错误重试 1 次。"""
+    call_id = uuid.uuid4().hex[:12]
     last_errors: list[str] = []
     for attempt in (1, 2):
         if attempt == 2:
@@ -95,21 +116,48 @@ async def _generate(prompt: str, max_tokens: int, parse, validate):
                 + "\n\n上一次输出未通过校验，请修正后重新输出完整文档：\n- "
                 + "\n- ".join(last_errors)
             )
-        result = await call_llm(prompt, max_tokens=max_tokens)
+        try:
+            result = await call_llm(prompt, max_tokens=max_tokens)
+        except AIGenerationError as e:
+            _log_call(
+                call_id=call_id,
+                doc_type=doc_type,
+                attempt=attempt,
+                latency_ms=0,
+                finish_reason="error",
+                parse_ok=False,
+                rule_errors=[],
+                content_hash="",
+                error=str(e),
+            )
+            raise
         text = strip_code_fence(result.text)
+        content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+        meta = {
+            "call_id": call_id,
+            "doc_type": doc_type,
+            "attempt": attempt,
+            "latency_ms": result.latency_ms,
+            "finish_reason": result.finish_reason,
+            "content_hash": content_hash,
+        }
         if result.finish_reason == "length":
             last_errors = [
                 "输出被截断（finish_reason=length），请缩短正文后重新输出完整文档"
             ]
+            _log_call(**meta, parse_ok=False, rule_errors=[])
             continue
         try:
             doc = parse(text)
         except AIGenerationError as e:
             last_errors = e.errors or [str(e)]
+            _log_call(**meta, parse_ok=False, rule_errors=[])
             continue
         errors = validate(doc)
+        rule_errors = [f"[{e.rule}] {e.message}" for e in errors]
+        _log_call(**meta, parse_ok=True, rule_errors=rule_errors)
         if not errors:
             return doc
-        last_errors = [f"[{e.rule}] {e.message}" for e in errors]
+        last_errors = rule_errors
 
     raise AIGenerationError("AI 输出未通过校验（已重试 1 次）", errors=last_errors)

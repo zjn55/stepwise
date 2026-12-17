@@ -1,3 +1,4 @@
+import hashlib
 import pathlib
 
 import pytest
@@ -314,3 +315,124 @@ def test_question_outside_quiz_fails():
     with pytest.raises(ParseError) as ei:
         parse_unit_lesson(text)
     assert "顶层不允许" in str(ei.value)
+
+
+# --------------------------------------------------------------------------
+# 字段乱序：同一块内字段顺序打乱不影响解析
+# --------------------------------------------------------------------------
+
+
+def test_skill_tree_fields_out_of_order():
+    text = """DOC: SKILL_TREE
+NODE: CATEGORY
+NAME: 系统管理
+ID: cat_system
+PARENT: -
+END_NODE
+NODE: SKILL
+PREREQUISITES: -
+PRIORITY: 1
+RELEVANCE: 岗位要求
+DESCRIPTION: 理解权限位
+PARENT: cat_system
+NAME: Linux 文件权限管理
+ID: sk_permissions
+END_NODE
+VERSION: 1
+JOB_SUMMARY: 摘要
+JOB_TITLE: 岗位
+END_DOC
+"""
+    doc = parse_skill_tree(text)
+    flat = doc.flat()
+    assert [n.id for n in flat] == ["cat_system", "sk_permissions"]
+    skill = flat[1]
+    assert skill.name == "Linux 文件权限管理"
+    assert skill.priority == 1
+    assert skill.parent_id == "cat_system"
+    # JOB_TITLE / JOB_SUMMARY 写在末尾且乱序，仍被读到并参与 tree_id 生成
+    expected_id = "tree_" + hashlib.sha1("岗位\n摘要".encode()).hexdigest()[:8]
+    assert doc.tree_id == expected_id
+
+
+def test_unit_plan_fields_out_of_order():
+    text = """DOC: UNIT_PLAN
+UNIT_COUNT: 1
+SKILL_NAME: Linux 文件权限管理
+SKILL_ID: sk_permissions
+UNIT: unit_01
+PASS_RULE: 正确完成至少 80%
+SCOPE: owner, group, other, rwx
+OBJECTIVE: 区分三类主体
+OBJECTIVE: 解释三类权限位
+ESTIMATED_MINUTES: 20
+ORDER: 1
+TITLE: 用户、组与权限模型
+END_UNIT
+VERSION: 1
+END_DOC
+"""
+    doc = parse_unit_plan(text)
+    assert doc.skill_id == "sk_permissions"
+    assert doc.skill_name == "Linux 文件权限管理"
+    u = doc.units[0]
+    assert u.unit_id == "unit_01"
+    assert u.title == "用户、组与权限模型"
+    assert u.order == 1
+    assert u.estimated_minutes == 20
+    assert u.learning_objectives == ["区分三类主体", "解释三类权限位"]
+    assert u.scope == ["owner", "group", "other", "rwx"]
+
+
+def test_unit_lesson_fields_out_of_order():
+    text = """DOC: UNIT_LESSON
+TITLE: 用户、组与权限模型
+UNIT_ID: unit_01
+SKILL_ID: sk_permissions
+COMPONENT: lesson
+BODY:
+正文一行
+END_BODY
+TITLE: 讲解
+ID: comp_01
+END_COMPONENT
+COMPONENT: quiz
+QUESTION: q_01
+ANSWER: B
+OPTION: D | 无权限
+OPTION: C | 可读
+OPTION: B | 可读可写
+OPTION: A | 可读可写可执行
+PROMPT: 选择题
+DIFFICULTY: easy
+TYPE: single_choice
+EXPLANATION: 解释
+KNOWLEDGE: 权限位
+END_QUESTION
+PASS_SCORE: 80
+ALLOW_RETRY: false
+ID: comp_02
+TITLE: 小测
+END_COMPONENT
+VERSION: 1
+END_DOC
+"""
+    doc = parse_unit_lesson(text)
+    assert doc.skill_id == "sk_permissions"
+    assert doc.unit_id == "unit_01"
+    assert doc.unit_title == "用户、组与权限模型"
+
+    lesson, quiz = doc.components
+    assert lesson.component_id == "comp_01"
+    assert lesson.title == "讲解"
+    assert lesson.body == "正文一行"
+
+    assert quiz.component_id == "comp_02"
+    assert quiz.title == "小测"
+    assert quiz.pass_score == 80
+    assert quiz.allow_retry is False
+    q = quiz.questions[0]
+    assert q.prompt == "选择题"
+    assert q.answer == ["B"]
+    assert {o.id for o in q.options} == {"A", "B", "C", "D"}
+    assert q.difficulty == "easy"
