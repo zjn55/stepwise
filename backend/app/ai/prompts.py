@@ -1,66 +1,306 @@
-"""提示词装配 —— 【B 负责完善】。
+"""提示词装配 —— B 负责。
 
-现在只放最小可用版本：系统约束 + 任务描述。
-B 要把 docs/AI输出协议.md 第 6 节的完整模板与少样本搬进来（每段一份 fewshot 文件）。
+三段提示词按 docs/AI输出协议.md 第 6 节组织：
+    SYSTEM（通用系统提示） + 任务描述（含用户传入的文本） + 少样本（协议文档里的完整样例）
+
+每个函数返回一个完整的 prompt 字符串，交给 client.call_llm 发给模型。
+函数名与参数是红线（service.py 按这个调用），只许改内容，不许改签名。
 """
 
-SYSTEM = """你是一个课程内容结构化生成器，只输出指定的纯文本协议文档。
+SYSTEM = """你是一个课程内容结构化生成器。你的唯一任务是把给定信息转换成指定的纯文本协议文档。
+
 硬性要求：
-1. 只输出协议文档本身，不要任何解释、前言、结语，不要使用 Markdown 代码围栏。
+1. 只输出协议文档本身，不要任何解释、前言、结语，不要使用 Markdown 代码围栏（不要 ```）。
 2. 第一条非空行必须是 DOC: <类型>，最后一条非空行必须是 END_DOC。
-3. 字段一律写成 KEY: value，一行一个字段，不要缩进。
-4. 多行文本只能放在 BODY: 与 END_BODY 之间；正文中禁止出现任何独占一行的保留标记。
-5. 全部使用简体中文，严格遵守字段顺序与取值范围，不要新增字段。
+3. 字段一律写成 KEY: value，一行一个字段，不要缩进，冒号必须是半角。
+4. 多行文本只能放在 BODY: 与 END_BODY 之间；正文中禁止出现任何独占一行的保留标记
+   （DOC:、END_DOC、NODE:、END_NODE、UNIT:、END_UNIT、COMPONENT:、END_COMPONENT、
+     QUESTION:、END_QUESTION、BODY:、END_BODY）。若确需出现，请在行首加反斜杠 \\ 转义。
+5. 严格遵守给定字段顺序与取值范围，不要新增字段。
+6. 全部使用简体中文（命令、代码、英文术语可保留原文）。
+7. 不要编造与岗位无关的技能或题目；不确定的内容要写得保守、可验证。
 """
+
+
+# --------------------------------------------------------------------------
+# 少样本（取自 docs/AI输出协议.md 的完整示例，改协议时同一 PR 同步这里）
+# --------------------------------------------------------------------------
+
+SKILL_TREE_FEWSHOT = """DOC: SKILL_TREE
+VERSION: 1
+JOB_TITLE: Linux 运维实习生
+JOB_SUMMARY: 负责 Linux 服务器日常维护、基础故障排查与 Shell 脚本自动化。
+NODE: CATEGORY
+ID: cat_system
+NAME: 系统管理
+PARENT: -
+END_NODE
+NODE: CATEGORY
+ID: cat_network
+NAME: 网络与服务
+PARENT: -
+END_NODE
+NODE: SKILL
+ID: sk_permissions
+NAME: Linux 文件权限管理
+PARENT: cat_system
+DESCRIPTION: 理解所有者、所属组、其他人三类权限位并正确修改
+RELEVANCE: 岗位要求“日常维护服务器目录与文件访问”
+PRIORITY: 1
+PREREQUISITES: -
+END_NODE
+NODE: SKILL
+ID: sk_process
+NAME: Linux 进程管理
+PARENT: cat_system
+DESCRIPTION: 查看、定位并处理异常进程
+RELEVANCE: 岗位要求“基础故障排查”
+PRIORITY: 2
+PREREQUISITES: sk_permissions
+END_NODE
+NODE: SKILL
+ID: sk_sshd
+NAME: SSH 远程登录与配置
+PARENT: cat_network
+DESCRIPTION: 配置密钥登录并排查连接失败
+RELEVANCE: 岗位要求“服务器远程维护”
+PRIORITY: 3
+PREREQUISITES: -
+END_NODE
+END_DOC"""
+
+UNIT_PLAN_FEWSHOT = """DOC: UNIT_PLAN
+VERSION: 1
+SKILL_ID: sk_permissions
+SKILL_NAME: Linux 文件权限管理
+UNIT_COUNT: 3
+UNIT: unit_01
+TITLE: 用户、组与权限模型
+ORDER: 1
+ESTIMATED_MINUTES: 20
+OBJECTIVE: 区分文件所有者、所属组和其他用户
+OBJECTIVE: 解释读、写、执行三类权限位
+SCOPE: owner, group, other, rwx
+PASS_RULE: 正确完成至少 80% 的单元测试
+END_UNIT
+UNIT: unit_02
+TITLE: 查看与修改权限
+ORDER: 2
+ESTIMATED_MINUTES: 25
+OBJECTIVE: 读懂 ls -l 输出的权限串
+OBJECTIVE: 根据目标选择 chmod 的符号模式或数字模式
+SCOPE: ls -l, chmod, 符号模式, 数字模式
+PASS_RULE: 正确完成至少 80% 的单元测试
+END_UNIT
+UNIT: unit_03
+TITLE: 权限场景排错
+ORDER: 3
+ESTIMATED_MINUTES: 20
+OBJECTIVE: 根据报错定位是权限还是属主问题
+SCOPE: umask, chown, 常见 Permission denied
+PASS_RULE: 正确完成至少 80% 的单元测试
+END_UNIT
+END_DOC"""
+
+UNIT_LESSON_FEWSHOT = """DOC: UNIT_LESSON
+VERSION: 1
+SKILL_ID: sk_permissions
+UNIT_ID: unit_01
+TITLE: 用户、组与权限模型
+COMPONENT: lesson
+ID: comp_01
+TITLE: Linux 权限的三个对象
+BODY:
+Linux 的每个文件都有三类主体：所有者（owner）、所属组（group）、其他人（other）。
+
+每个主体拥有读（r）、写（w）、执行（x）三种权限，依次对应 4、2、1 的数值。
+END_BODY
+END_COMPONENT
+COMPONENT: example
+ID: comp_02
+TITLE: 读一个权限串
+BODY:
+`-rwxr-x---` 从左到右：第 1 位是文件类型（- 表示普通文件），随后每 3 位一组。
+
+- 所有者：rwx → 可读写执行
+- 所属组：r-x → 可读可执行
+- 其他人：--- → 无权限
+END_BODY
+END_COMPONENT
+COMPONENT: quiz
+ID: comp_03
+TITLE: 权限模型小测
+PASS_SCORE: 80
+ALLOW_RETRY: true
+QUESTION: q_01
+TYPE: single_choice
+DIFFICULTY: easy
+PROMPT: 权限串 -rw-r----- 中，所属组拥有什么权限？
+OPTION: A | 读取和写入
+OPTION: B | 仅读取
+OPTION: C | 读取、写入和执行
+OPTION: D | 没有任何权限
+ANSWER: B
+EXPLANATION: 所属组对应第二组三位 r--，只有读取权限。
+KNOWLEDGE: 所属组, 权限位
+END_QUESTION
+QUESTION: q_02
+TYPE: multiple_choice
+DIFFICULTY: medium
+PROMPT: 以下哪些权限位组合是合法写法？
+OPTION: A | rwx
+OPTION: B | rw-
+OPTION: C | rwxr
+OPTION: D | ---
+ANSWER: A, B, D
+EXPLANATION: 每组必须是三位，rwxr 只有四位而缺组，不合法。
+KNOWLEDGE: 权限位
+END_QUESTION
+QUESTION: q_03
+TYPE: fill_blank
+DIFFICULTY: easy
+PROMPT: 查看文件的详细权限信息，常用命令是 ls ____ 。
+BLANK_COUNT: 1
+ACCEPT: -l
+ACCEPT: -al
+CASE_SENSITIVE: false
+EXPLANATION: ls -l 以长格式输出权限、属主、时间等信息。
+KNOWLEDGE: ls -l
+END_QUESTION
+END_COMPONENT
+END_DOC"""
+
+
+# --------------------------------------------------------------------------
+# 三段任务提示：用户传入的文本 + 提示词拼成一个完整字符串
+# --------------------------------------------------------------------------
 
 
 def skill_tree_prompt(job_title: str, job_description: str) -> str:
+    """岗位 → 技能树（DOC: SKILL_TREE）的完整提示词。
+
+    Args:
+        job_title: 岗位名称（用户输入原文）。
+        job_description: 岗位 JD 文本（用户输入原文）。
+    Returns:
+        拼好的 prompt 字符串，交给 call_llm 发给模型。
+    """
     return f"""{SYSTEM}
-任务：输出一份技能树文档（DOC: SKILL_TREE）。
+请根据下面的岗位信息，输出一份技能树文档。
+
 岗位名称：{job_title}
 岗位描述：
 {job_description}
 
-要求：
-- 2—4 个分类（CATEGORY），每个分类 2—4 个技能（SKILL），技能总数 4—10 个。
-- 不同 SKILL 之间不允许互相包含（不许出现「Linux 基础」与「Linux 文件权限」这类父子重复）。
-- 每个 SKILL 的 RELEVANCE 引用岗位描述里的具体说法。
-字段顺序：DOC / VERSION / JOB_TITLE / JOB_SUMMARY / NODE 块 … / END_DOC
+结构要求：
+- 2—4 个分类（CATEGORY），每个分类下 2—4 个技能（SKILL），技能总数 4—10 个。
+- CATEGORY 只做分组，本身不是可学习内容；真正学习的是 SKILL。
+- 关键约束：不同 SKILL 之间不允许互相包含。例如不允许出现「Linux 基础」和「Linux 文件权限」
+  这样的组合，因为它们会重复学习。请把技能拆成并列、互不覆盖的能力项。
+- 每个 SKILL 的 RELEVANCE 必须引用岗位描述里的具体说法。
+- PREREQUISITES 只表示学习先后，不是树结构，可以为空(-)。
+
+字段与顺序（严格遵守）：
+DOC: SKILL_TREE
+VERSION: 1
+JOB_TITLE:
+JOB_SUMMARY:
+NODE: CATEGORY / ID / NAME / PARENT / END_NODE
+NODE: SKILL / ID / NAME / PARENT / DESCRIPTION / RELEVANCE / PRIORITY / PREREQUISITES / END_NODE
+END_DOC
+
+参考样例：
+{SKILL_TREE_FEWSHOT}
 """
 
 
-def unit_plan_prompt(skill_id: str, skill_name: str, skill_description: str, job_description: str) -> str:
+def unit_plan_prompt(
+    skill_id: str, skill_name: str, skill_description: str, job_description: str
+) -> str:
+    """技能 → 单元目录（DOC: UNIT_PLAN）的完整提示词。
+
+    Args:
+        skill_id: 技能 id（会原样写回 SKILL_ID 字段，供校验 U1 防串题）。
+        skill_name: 技能名称。
+        skill_description: 技能说明（该技能在岗位中的定位）。
+        job_description: 岗位 JD 文本（用户原文，从项目里取出）。
+    Returns:
+        拼好的 prompt 字符串，交给 call_llm 发给模型。
+    """
     return f"""{SYSTEM}
-任务：为技能规划学习单元目录（DOC: UNIT_PLAN）。
-技能：{skill_name}（id: {skill_id}）
-技能说明：{skill_description}
+请为技能「{skill_name}」（id: {skill_id}）规划学习单元目录。
+
+该技能在岗位中的定位：{skill_description}
 岗位描述：
 {job_description}
 
-要求：
-- 2—5 个单元，从基础到应用，单个单元 15—35 分钟。
-- 每单元至少 1 条 OBJECTIVE，SCOPE 写清这级学什么（也就是不学什么）。
-- UNIT_COUNT 必须等于 UNIT 块个数。
-字段顺序：DOC / VERSION / SKILL_ID / SKILL_NAME / UNIT_COUNT / UNIT 块 … / END_DOC
+结构要求：
+- 2—5 个单元，按从基础到应用的顺序排列，像教材的单元一样有明确边界。
+- 每个单元学完必须能用题目测出来，所以 OBJECTIVE 要可验证。
+- 单个单元学习量控制在 15—35 分钟。
+- 单元之间不重复。若技能很简单，就少给单元，不要硬凑。
+- SKILL_ID 必须原样写 {skill_id}，SKILL_NAME 必须原样写 {skill_name}。
+
+字段与顺序：
+DOC: UNIT_PLAN / VERSION: 1 / SKILL_ID / SKILL_NAME / UNIT_COUNT / 每个 UNIT 块
+UNIT 块内顺序：UNIT / TITLE / ORDER / ESTIMATED_MINUTES / OBJECTIVE(可多行) / SCOPE / PASS_RULE / END_UNIT
+UNIT_COUNT 必须等于 UNIT 块个数。
+
+参考样例：
+{UNIT_PLAN_FEWSHOT}
 """
 
 
-def unit_lesson_prompt(skill_name: str, unit_title: str, objectives: list[str],
-                       scope: list[str], estimated_minutes: int) -> str:
+def unit_lesson_prompt(
+    skill_id: str,
+    skill_name: str,
+    unit_id: str,
+    unit_title: str,
+    objectives: list[str],
+    scope: list[str],
+    estimated_minutes: int,
+) -> str:
+    """单元 → 学习流水线文档（DOC: UNIT_LESSON）的完整提示词。
+
+    Args:
+        skill_id: 所属技能 id（会原样写回 SKILL_ID 字段，供校验 L1 防串题）。
+        skill_name: 所属技能名称。
+        unit_id: 本单元 id（会原样写回 UNIT_ID 字段，供校验 L1 防串题）。
+        unit_title: 本单元标题。
+        objectives: 学习目标列表（来自单元目录的 OBJECTIVE）。
+        scope: 知识点范围列表（来自单元目录的 SCOPE）。
+        estimated_minutes: 预计学习时长（分钟）。
+    Returns:
+        拼好的 prompt 字符串，交给 call_llm 发给模型。
+    """
     objs = "；".join(objectives) or "无"
     scopes = ", ".join(scope) or "无"
     return f"""{SYSTEM}
-任务：为一个学习单元生成学习流水线文档（DOC: UNIT_LESSON）。
-技能：{skill_name}
-单元：{unit_title}
+请为「{skill_name}」的单元「{unit_title}」生成学习流水线文档。
+
+单元标题：{unit_title}
 学习目标：{objs}
 知识点范围：{scopes}
 学习量：约 {estimated_minutes} 分钟
 
-要求：
-- 3—6 个组件，顺序为 1 个 lesson → 1—2 个 example → 1 个 quiz。
-- lesson/example 的 BODY 用简洁 Markdown，不超过 400 字。
-- quiz 放 3—5 道题，题型可混合；单选恰 4 个选项，多选 3—5 个且正确答案 ≥2 个。
-- 每题必须带 EXPLANATION；题目不得超出本单元范围。
-字段顺序：DOC / VERSION / SKILL_ID / UNIT_ID / TITLE / COMPONENT 块 … / END_DOC
+结构要求：
+- 头部字段必须原样照抄：SKILL_ID 写 {skill_id}，UNIT_ID 写 {unit_id}，TITLE 写 {unit_title}；
+  不要照抄参考样例里的 sk_permissions / unit_01，也不要自己改写编号。
+- 3—6 个组件，按以下顺序：1 个 lesson（讲解）→ 1—2 个 example（示例）→ 1 个 quiz（测验）。
+- lesson/example 的 BODY 用简洁的 Markdown，不要超过 400 字，不要写"在本节中我们将……"这类空话。
+- quiz 放 3—5 道题，题型可混合 single_choice / multiple_choice / fill_blank。
+- 题目必须能由本单元的 BODY 内容回答，不要考单元范围之外的知识。
+- 单选恰好 4 个选项；多选 3—5 个选项且正确答案 ≥2 个。
+- 每题都要写 EXPLANATION（1 句话说明为什么）。
+- 不要输出 ANSWER 之外的答案信息，不要在 PROMPT 里泄露答案。
+
+字段与顺序：
+DOC: UNIT_LESSON / VERSION: 1 / SKILL_ID / UNIT_ID / TITLE
+COMPONENT: lesson|example → ID / TITLE / BODY: ... END_BODY / END_COMPONENT
+COMPONENT: quiz → ID / TITLE / PASS_SCORE / ALLOW_RETRY / 多个 QUESTION 块 / END_COMPONENT
+QUESTION 块内顺序：QUESTION / TYPE / DIFFICULTY / PROMPT / OPTION(A 起) / ANSWER 或 ACCEPT / EXPLANATION / KNOWLEDGE / END_QUESTION
+END_DOC
+
+参考样例：
+{UNIT_LESSON_FEWSHOT}
 """

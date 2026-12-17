@@ -1,0 +1,67 @@
+DOC: UNIT_LESSON
+VERSION: 1
+SKILL_ID: sk_permissions
+UNIT_ID: unit_01
+TITLE: 用户、组与权限模型
+COMPONENT: lesson
+ID: comp_01
+TITLE: Linux 权限的三个对象
+BODY:
+Linux 的每个文件都有三类主体：所有者（owner）、所属组（group）、其他人（other）。
+
+每个主体拥有读（r）、写（w）、执行（x）三种权限，依次对应 4、2、1 的数值。
+END_BODY
+END_COMPONENT
+COMPONENT: example
+ID: comp_02
+TITLE: 读一个权限串
+BODY:
+`-rwxr-x---` 从左到右：第 1 位是文件类型（- 表示普通文件），随后每 3 位一组。
+
+- 所有者：rwx → 可读写执行
+- 所属组：r-x → 可读可执行
+- 其他人：--- → 无权限
+END_BODY
+END_COMPONENT
+COMPONENT: quiz
+ID: comp_03
+TITLE: 权限模型小测
+PASS_SCORE: 80
+ALLOW_RETRY: true
+QUESTION: q_01
+TYPE: single_choice
+DIFFICULTY: easy
+PROMPT: 权限串 -rw-r----- 中，所属组拥有什么权限？
+OPTION: A | 读取和写入
+OPTION: B | 仅读取
+OPTION: C | 读取、写入和执行
+OPTION: D | 没有任何权限
+ANSWER: B
+EXPLANATION: 所属组对应第二组三位 r--，只有读取权限。
+KNOWLEDGE: 所属组, 权限位
+END_QUESTION
+QUESTION: q_02
+TYPE: multiple_choice
+DIFFICULTY: medium
+PROMPT: 以下哪些权限位组合是合法写法？
+OPTION: A | rwx
+OPTION: B | rw-
+OPTION: C | rwxr
+OPTION: D | ---
+ANSWER: A, B, D
+EXPLANATION: 每组必须是三位，rwxr 只有四位而缺组，不合法。
+KNOWLEDGE: 权限位
+END_QUESTION
+QUESTION: q_03
+TYPE: fill_blank
+DIFFICULTY: easy
+PROMPT: 查看文件的详细权限信息，常用命令是 ls ____ 。
+BLANK_COUNT: 1
+ACCEPT: -l
+ACCEPT: -al
+CASE_SENSITIVE: false
+EXPLANATION: ls -l 以长格式输出权限、属主、时间等信息。
+KNOWLEDGE: ls -l
+END_QUESTION
+END_COMPONENT
+END_DOC
