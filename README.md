@@ -108,7 +108,7 @@ copy .env.example .env
 cd D:\Projects\AI\拾级\frontend
 npm install
 npm run dev
-# 打开 http://127.0.0.1:5173
+# 打开 http://localhost:5173（vite 只监听 localhost；用 127.0.0.1 会连不上）
 ```
 
 一键命令（`Makefile`）：`make dev` / `make lint` / `make test` / `make e2e`
