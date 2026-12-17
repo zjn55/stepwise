@@ -3,6 +3,7 @@
 对应 docs/AI输出协议.md 的三段文档：SKILL_TREE / UNIT_PLAN / UNIT_LESSON。
 字段名即前后端契约，改名要同步 docs/接口契约.md 与 frontend/src/api/types.ts。
 """
+
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -65,10 +66,10 @@ class Question(BaseModel):
     type: Literal["single_choice", "multiple_choice", "fill_blank"]
     difficulty: Literal["easy", "medium", "hard"] = "easy"
     prompt: str
-    options: list[Option] = Field(default_factory=list)          # fill_blank 为空
-    blank_count: int = 0                                           # 仅 fill_blank
-    answer: list[str] = Field(default_factory=list)                # 选择题：选项 id 列表
-    accepted_answers: list[str] = Field(default_factory=list)      # 填空题：可接受答案
+    options: list[Option] = Field(default_factory=list)  # fill_blank 为空
+    blank_count: int = 0  # 仅 fill_blank
+    answer: list[str] = Field(default_factory=list)  # 选择题：选项 id 列表
+    accepted_answers: list[str] = Field(default_factory=list)  # 填空题：可接受答案
     case_sensitive: bool = False
     explanation: str = ""
     knowledge_points: list[str] = Field(default_factory=list)
@@ -78,11 +79,11 @@ class Component(BaseModel):
     component_id: str
     type: Literal["lesson", "example", "quiz"]
     title: str
-    body: str = ""                                                 # lesson / example
-    pass_score: int = 80                                           # 仅 quiz
+    body: str = ""  # lesson / example
+    pass_score: int = 80  # 仅 quiz
     allow_retry: bool = True
     required: bool = True
-    questions: list[Question] = Field(default_factory=list)        # 仅 quiz
+    questions: list[Question] = Field(default_factory=list)  # 仅 quiz
 
 
 class UnitLessonDoc(BaseModel):

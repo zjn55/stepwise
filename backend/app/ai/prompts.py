@@ -175,6 +175,7 @@ END_DOC"""
 # 三段任务提示：用户传入的文本 + 提示词拼成一个完整字符串
 # --------------------------------------------------------------------------
 
+
 def skill_tree_prompt(job_title: str, job_description: str) -> str:
     """岗位 → 技能树（DOC: SKILL_TREE）的完整提示词。
 
@@ -213,8 +214,9 @@ END_DOC
 """
 
 
-def unit_plan_prompt(skill_id: str, skill_name: str, skill_description: str,
-                     job_description: str) -> str:
+def unit_plan_prompt(
+    skill_id: str, skill_name: str, skill_description: str, job_description: str
+) -> str:
     """技能 → 单元目录（DOC: UNIT_PLAN）的完整提示词。
 
     Args:
@@ -249,12 +251,21 @@ UNIT_COUNT 必须等于 UNIT 块个数。
 """
 
 
-def unit_lesson_prompt(skill_name: str, unit_title: str, objectives: list[str],
-                       scope: list[str], estimated_minutes: int) -> str:
+def unit_lesson_prompt(
+    skill_id: str,
+    skill_name: str,
+    unit_id: str,
+    unit_title: str,
+    objectives: list[str],
+    scope: list[str],
+    estimated_minutes: int,
+) -> str:
     """单元 → 学习流水线文档（DOC: UNIT_LESSON）的完整提示词。
 
     Args:
+        skill_id: 所属技能 id（会原样写回 SKILL_ID 字段，供校验 L1 防串题）。
         skill_name: 所属技能名称。
+        unit_id: 本单元 id（会原样写回 UNIT_ID 字段，供校验 L1 防串题）。
         unit_title: 本单元标题。
         objectives: 学习目标列表（来自单元目录的 OBJECTIVE）。
         scope: 知识点范围列表（来自单元目录的 SCOPE）。
@@ -273,6 +284,8 @@ def unit_lesson_prompt(skill_name: str, unit_title: str, objectives: list[str],
 学习量：约 {estimated_minutes} 分钟
 
 结构要求：
+- 头部字段必须原样照抄：SKILL_ID 写 {skill_id}，UNIT_ID 写 {unit_id}，TITLE 写 {unit_title}；
+  不要照抄参考样例里的 sk_permissions / unit_01，也不要自己改写编号。
 - 3—6 个组件，按以下顺序：1 个 lesson（讲解）→ 1—2 个 example（示例）→ 1 个 quiz（测验）。
 - lesson/example 的 BODY 用简洁的 Markdown，不要超过 400 字，不要写"在本节中我们将……"这类空话。
 - quiz 放 3—5 道题，题型可混合 single_choice / multiple_choice / fill_blank。

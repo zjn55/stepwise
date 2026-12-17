@@ -3,6 +3,7 @@
 职责边界：只管鉴权、超时、退避重试、取出文本与 finish_reason。
 不解析、不校验——那是 parser / validators 的事。
 """
+
 import logging
 import time
 from dataclasses import dataclass
@@ -17,14 +18,19 @@ log = logging.getLogger("ai.client")
 
 @dataclass
 class LLMResult:
-    text: str            # 模型返回的正文
-    finish_reason: str   # stop / length / other
+    text: str  # 模型返回的正文
+    finish_reason: str  # stop / length / other
     latency_ms: int
     model: str
 
 
-async def call_llm(prompt: str, *, max_tokens: int, temperature: float = 0.3,
-                   timeout_s: int | None = None) -> LLMResult:
+async def call_llm(
+    prompt: str,
+    *,
+    max_tokens: int,
+    temperature: float = 0.3,
+    timeout_s: int | None = None,
+) -> LLMResult:
     """发一次 chat/completions 请求。
 
     Args:
@@ -55,7 +61,8 @@ async def call_llm(prompt: str, *, max_tokens: int, temperature: float = 0.3,
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
                 resp = await client.post(
-                    url, json=payload,
+                    url,
+                    json=payload,
                     headers={"Authorization": f"Bearer {settings.llm_api_key}"},
                 )
             if resp.status_code in (401, 403):
@@ -67,8 +74,18 @@ async def call_llm(prompt: str, *, max_tokens: int, temperature: float = 0.3,
                     await _sleep(2 * attempt)
                     continue
                 raise AIGenerationError(f"模型服务不可用（{last_err}）")
+            if resp.status_code >= 400:
+                # 其余 4xx（400 参数错误、404 路径错误、422 等）重试无意义，统一包成 AIGenerationError，
+                # 避免 HTTPStatusError 冒到通用 500
+                body = (resp.text or "").strip().replace("\n", " ")[:200]
+                raise AIGenerationError(
+                    f"模型接口返回错误 HTTP {resp.status_code}：{body}"
+                )
             resp.raise_for_status()
-            data = resp.json()
+            try:
+                data = resp.json()
+            except ValueError as e:
+                raise AIGenerationError("模型响应不是合法 JSON") from e
             choice = (data.get("choices") or [{}])[0]
             text = (choice.get("message") or {}).get("content") or ""
             return LLMResult(

@@ -1,0 +1,42 @@
+DOC: SKILL_TREE
+VERSION: 1
+JOB_TITLE: Linux 运维实习生
+JOB_SUMMARY: 负责 Linux 服务器日常维护、基础故障排查与 Shell 脚本自动化。
+NODE: CATEGORY
+ID: cat_system
+NAME: 系统管理
+PARENT: -
+END_NODE
+NODE: CATEGORY
+ID: cat_network
+NAME: 网络与服务
+PARENT: -
+END_NODE
+NODE: SKILL
+ID: sk_permissions
+NAME: Linux 文件权限管理
+PARENT: cat_system
+DESCRIPTION: 理解所有者、所属组、其他人三类权限位并正确修改
+RELEVANCE: 岗位要求“日常维护服务器目录与文件访问”
+PRIORITY: 1
+PREREQUISITES: -
+END_NODE
+NODE: SKILL
+ID: sk_process
+NAME: Linux 进程管理
+PARENT: cat_system
+DESCRIPTION: 查看、定位并处理异常进程
+RELEVANCE: 岗位要求“基础故障排查”
+PRIORITY: 2
+PREREQUISITES: sk_permissions
+END_NODE
+NODE: SKILL
+ID: sk_sshd
+NAME: SSH 远程登录与配置
+PARENT: cat_network
+DESCRIPTION: 配置密钥登录并排查连接失败
+RELEVANCE: 岗位要求“服务器远程维护”
+PRIORITY: 3
+PREREQUISITES: -
+END_NODE
+END_DOC
