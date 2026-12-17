@@ -74,8 +74,18 @@ async def call_llm(
                     await _sleep(2 * attempt)
                     continue
                 raise AIGenerationError(f"模型服务不可用（{last_err}）")
+            if resp.status_code >= 400:
+                # 其余 4xx（400 参数错误、404 路径错误、422 等）重试无意义，统一包成 AIGenerationError，
+                # 避免 HTTPStatusError 冒到通用 500
+                body = (resp.text or "").strip().replace("\n", " ")[:200]
+                raise AIGenerationError(
+                    f"模型接口返回错误 HTTP {resp.status_code}：{body}"
+                )
             resp.raise_for_status()
-            data = resp.json()
+            try:
+                data = resp.json()
+            except ValueError as e:
+                raise AIGenerationError("模型响应不是合法 JSON") from e
             choice = (data.get("choices") or [{}])[0]
             text = (choice.get("message") or {}).get("content") or ""
             return LLMResult(
