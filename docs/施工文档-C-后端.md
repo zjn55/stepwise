@@ -7,7 +7,32 @@
 
 ---
 
-## 0. 你要守住的四条底线
+## 0. 骨架已就位（2026-12-17 更新，先读这一节）
+
+后端已经**跑通并通过 13 个测试**（`pytest -q` → 13 passed），也做过一次真服务冒烟（起 8010 端口跑完整链：建项目 → 建课程 → 取文档 → 100 分交卷 → 完成 → 进度 33%）。C0—C7 的主体不用再写，你要做的是"补缝隙 + 上线"：
+
+| 已存在 | 现状 | 你要做的 |
+|---|---|---|
+| `app/{config,db,models,schemas,errors,main}.py` | 六表、统一错误体、lifespan 建表 | Postgres 兼容性检查（`JSON`→`Text` 已避免） |
+| `app/api/{projects,courses,deps}.py` | 9 个接口全实现 | 加 `GET /api/projects`（"我的项目列表"，A 的续学需要） |
+| `app/services/{grading,readers,locks,utils}.py` | 判分、出参剔除答案、内存锁 | 锁换 Redis 或加进程内 TTL（可选） |
+| `tests/conftest.py` + `test_api_flow.py` + `test_grading.py` | 7 条端到端 + 6 条判分 | 补 3 条：并发 409、`regenerate` 版本 +1、跨用户写 404 |
+| `Makefile` / `.env.example` | 已有 | 换成 `docker compose up` 一键起 |
+
+**最小路径（时间不够就只做这 4 步，也能交）**
+
+| 步 | 做什么 | 判据 |
+|---|---|---|
+| 1 | 补 `GET /api/projects`（列表，按 `created_at desc`） | A 刷新后能找回历史项目；加 1 个测试 |
+| 2 | 占位数据：`scripts/seed_demo.py` 造 1 个项目 + 1 门课 | 演示时不用现场等生成 |
+| 3 | Dockerfile + `docker compose up`（api + 前端静态） | 本机一条命令起，`/healthz` 通 |
+| 4 | 部署到 Render/Fly + 前端 Cloudflare Pages，改 `VITE_API_BASE` | **公网 URL 能打开并走完一遍**（课程硬性要求） |
+
+第 4 步是评分表里的"在线可访问"，别留到最后一天。
+
+---
+
+## 0.1 你要守住的四条底线
 
 1. **AI 调用在事务外。** 先拿到校验通过的对象，再开事务写库。事务里发网络请求，等于给自己埋锁。
 2. **答案不下发。** 接口 5 返回前必须剔除 `answer` / `explanation`，只留题干与选项。

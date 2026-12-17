@@ -1,0 +1,150 @@
+/** 与 backend/app/schemas.py 一一对应。改字段先改文档，再改这里。 */
+
+export type NodeKind = "category" | "skill";
+export type UnitStatus = "not_started" | "in_progress" | "completed";
+export type ComponentType = "lesson" | "example" | "quiz";
+export type QuestionType = "single_choice" | "multiple_choice" | "fill_blank";
+
+export interface SkillNode {
+  id: string;
+  kind: NodeKind;
+  name: string;
+  description: string;
+  parentId: string | null;
+  children: SkillNode[];
+  prerequisites: string[];
+  jobRelevance: string;
+  priority: number;
+}
+
+export interface SkillTree {
+  treeId: string;
+  nodes: SkillNode[];
+}
+
+export interface Project {
+  id: string;
+  jobTitle: string;
+  jobDescription: string;
+  status: string;
+  createdAt: string;
+  generatedAt: string | null;
+  skillTree: SkillTree | null;
+}
+
+export interface CourseProgress {
+  totalUnits: number;
+  completedUnits: number;
+  currentUnitId: string | null;
+  percent: number;
+}
+
+export interface UnitItem {
+  unitId: string;
+  title: string;
+  order: number;
+  learningObjectives: string[];
+  scope: string[];
+  estimatedMinutes: number;
+  status: UnitStatus;
+  bestScore: number | null;
+}
+
+export interface Course {
+  id: string;
+  projectId: string;
+  skillId: string;
+  skillName: string;
+  courseVersion: number;
+  status: string;
+  createdAt: string;
+  units: UnitItem[];
+  progress: CourseProgress;
+}
+
+export interface Option {
+  id: string;
+  text: string;
+}
+
+export interface Question {
+  questionId: string;
+  type: QuestionType;
+  difficulty: string;
+  prompt: string;
+  options: Option[];
+  blankCount: number;
+  knowledgePoints: string[];
+}
+
+export interface Component {
+  componentId: string;
+  type: ComponentType;
+  title: string;
+  required: boolean;
+  state: UnitStatus;
+  body: string | null;
+  passScore: number | null;
+  allowRetry: boolean | null;
+  questions: Question[] | null;
+}
+
+export interface Lesson {
+  courseId: string;
+  unitId: string;
+  unitTitle: string;
+  lessonVersion: number;
+  components: Component[];
+  generatedAt: string;
+}
+
+export interface Answer {
+  questionId: string;
+  selectedOptionIds: string[];
+  text: string;
+}
+
+export interface QuestionResult {
+  questionId: string;
+  correct: boolean;
+  correctAnswer: string[];
+  explanation: string;
+}
+
+export interface AttemptResult {
+  unitId: string;
+  score: number;
+  passScore: number;
+  passed: boolean;
+  results: QuestionResult[];
+  bestScore: number;
+  unitStatus: UnitStatus;
+}
+
+export interface ComponentCompleteResult {
+  componentId: string;
+  state: UnitStatus;
+  unitStatus: UnitStatus;
+  currentComponentId: string | null;
+}
+
+export interface CompleteResult {
+  unitId: string;
+  unitStatus: UnitStatus;
+  completedAt: string;
+  nextUnitId: string | null;
+  courseProgress: CourseProgress;
+  skillCompleted: boolean;
+}
+
+export interface Progress {
+  courseId: string;
+  courseVersion: number;
+  currentUnitId: string | null;
+  units: { unitId: string; status: UnitStatus; bestScore: number | null }[];
+  percent: number;
+}
+
+export interface ApiErrorBody {
+  error: { code: string; message: string; details?: Record<string, unknown> | null };
+}

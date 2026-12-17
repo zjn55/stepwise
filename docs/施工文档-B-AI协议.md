@@ -6,7 +6,34 @@
 
 ---
 
-## 0. 你交付的"产品"是什么
+## 0. 骨架已就位（2026-12-17 更新，先读这一节）
+
+`backend/app/ai/` 已经能跑：`service.py` 三个函数可用、`fake.py` 有预置数据、`client.py` 封装了 httpx 重试、`models.py` 已定契约。**空着的是解析器、校验器、提示词的"真活"**：
+
+| 文件 | 现状 | 你要做的 |
+|---|---|---|
+| `app/ai/models.py` | 完整，字段即契约 | 只加不改（加要让 C 知道） |
+| `app/ai/fake.py` | 有 1 套预置数据 | 再补 2 套不同领域（非 IT），用于 B8 评测 |
+| `app/ai/client.py` | 401/403 不重试、429/5xx/超时退避 | 按需加日志与耗时统计 |
+| `app/ai/parser.py` | `parse_*` 三个都直接抛 `AIGenerationError` | **B1—B2 的主战场** |
+| `app/ai/validators.py` | `validate_*` 返回空列表（等于不校验） | **B3 的主战场**（T/U/L 规则见协议文档） |
+| `app/ai/prompts.py` | 三份最小提示词 | 补少样本与字段说明（B4） |
+| `app/ai/service.py` | fake 直返、real 走重试链 | 基本不用动，改它要先问 C |
+
+**最小路径（时间不够就只做这 4 步，也能交）**
+
+| 步 | 做什么 | 判据 |
+|---|---|---|
+| 1 | 写 `strip_code_fence` + 行扫描器（`KEY:` / `BODY:` / `END_BODY`） | 喂带 ``` 围栏、带多余空行的文本能正确切段 |
+| 2 | 三段解析器各认 1 份固定样例（不追求容错） | `parse_*` 对 `fake.py` 的输出往返一致 |
+| 3 | 最关键的 5 条校验：叶节点互斥、组件数 3—8、有且一个 quiz、答案命中选项、填空非空 | 故意造 5 份坏文档各报一条针对性错误 |
+| 4 | `tests/test_ai_parser.py` + `test_ai_validators.py` 各 6 个用例 | `pytest tests/test_ai_parser.py -q` 全绿 |
+
+这 4 步做完，`AI_MODE=real` 才真的可用；**在此之前演示一律用 `AI_MODE=fake`**，这是设计好的兜底，不是作弊。
+
+---
+
+## 0.1 你交付的"产品"是什么
 
 三个函数，签名固定，C 直接调用；返回 Pydantic 对象，不返回原始文本：
 

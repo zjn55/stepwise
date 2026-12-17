@@ -1,0 +1,254 @@
+/**
+ * 离线假后端：形状与 docs/模块交接与接口定义.md 完全一致。
+ * A 在 B/C 的接口没好之前，用它把页面和交互写完；联调时把 VITE_USE_MOCK 关掉即可。
+ */
+import type {
+  Answer, AttemptResult, CompleteResult, Component, ComponentCompleteResult, Course, Lesson, Project,
+  Progress, Question, SkillNode, UnitItem, UnitStatus,
+} from "./types";
+
+const seedSkillTree = (): SkillNode[] => [
+  {
+    id: "cat_01", kind: "category", name: "Linux 基础", description: "", parentId: null,
+    prerequisites: [], jobRelevance: "", priority: 3, children: [
+      {
+        id: "skill_01_01", kind: "skill", name: "文件权限与用户管理",
+        description: "能读懂权限串、会改归属与权限", parentId: "cat_01", children: [],
+        prerequisites: [], jobRelevance: "JD 要求日常维护服务器", priority: 1,
+      },
+      {
+        id: "skill_01_02", kind: "skill", name: "常用命令与文本处理",
+        description: "ls/grep/awk 组合查日志", parentId: "cat_01", children: [],
+        prerequisites: ["skill_01_01"], jobRelevance: "JD 要求基础故障排查", priority: 2,
+      },
+    ],
+  },
+  {
+    id: "cat_02", kind: "category", name: "自动化", description: "", parentId: null,
+    prerequisites: [], jobRelevance: "", priority: 3, children: [
+      {
+        id: "skill_02_01", kind: "skill", name: "Shell 脚本", description: "写能复用的巡检脚本",
+        parentId: "cat_02", children: [], prerequisites: ["skill_01_02"],
+        jobRelevance: "JD 要求脚本自动化", priority: 2,
+      },
+    ],
+  },
+];
+
+const UNIT_TITLES = ["看懂 rwx 权限串", "用 chmod 改权限", "排查「为什么我改不了」"];
+
+const seedUnits = (): UnitItem[] =>
+  UNIT_TITLES.map((title, i) => ({
+    unitId: `u0${i + 1}`,
+    title,
+    order: i + 1,
+    learningObjectives: [`能${title.replace(/^看懂|^用|^排查/, "")}的第一条目标`, "能在真实目录里验证"],
+    scope: ["r/w/x", "属主/属组/其他人"],
+    estimatedMinutes: 20 + i * 5,
+    status: "not_started" as UnitStatus,
+    bestScore: null,
+  }));
+
+const QUESTIONS: Question[] = [
+  {
+    questionId: "q_01", type: "single_choice", difficulty: "easy",
+    prompt: "`app.log` 的权限是 -rw-r--r--，属组（group）能做什么？",
+    options: [{ id: "A", text: "读写执行" }, { id: "B", text: "只读" }, { id: "C", text: "什么都不能做" }, { id: "D", text: "只能执行" }],
+    blankCount: 0, knowledgePoints: ["权限串三段"],
+  },
+  {
+    questionId: "q_02", type: "multiple_choice", difficulty: "medium",
+    prompt: "下列哪些写法能让文件变成「属主可读写执行、其他人只读」？",
+    options: [{ id: "A", text: "chmod 744 file" }, { id: "B", text: "chmod 755 file" },
+      { id: "C", text: "chmod u=rwx,go=r file" }, { id: "D", text: "chmod 644 file" }],
+    blankCount: 0, knowledgePoints: ["chmod 数值法", "chmod 符号法"],
+  },
+  {
+    questionId: "q_03", type: "fill_blank", difficulty: "medium",
+    prompt: "要让 `ls` 显示隐藏文件，参数是 ____（一个短参数）",
+    options: [], blankCount: 1, knowledgePoints: ["常用参数"],
+  },
+];
+
+const ANSWERS: Record<string, string[]> = { q_01: ["B"], q_02: ["A", "C"], q_03: ["-a"] };
+const EXPLAIN: Record<string, string> = {
+  q_01: "group 段是第二个 r--，只有读。",
+  q_02: "744 与 u=rwx,go=r 等价；755 给了属组和他人执行位。",
+  q_03: "-a 是 --all 的短参数。",
+};
+
+const PASS_SCORE = 80;
+
+const projects = new Map<string, Project>();
+const courses = new Map<string, Course>();
+const lessons = new Map<string, Lesson>(); // key = `${courseId}:${unitId}`
+const states = new Map<string, Record<string, UnitStatus>>();
+const scores = new Map<string, number>();
+
+const uid = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
+const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+const key = (courseId: string, unitId: string) => `${courseId}:${unitId}`;
+
+export async function createProject(jobTitle: string, jobDescription: string): Promise<Project> {
+  const project: Project = {
+    id: uid("proj"), jobTitle, jobDescription, status: "ready",
+    createdAt: now(), generatedAt: now(), skillTree: { treeId: uid("tree"), nodes: seedSkillTree() },
+  };
+  projects.set(project.id, project);
+  return project;
+}
+
+export async function getProject(projectId: string): Promise<Project> {
+  const p = projects.get(projectId);
+  if (!p) throw new Error("项目不存在（mock 数据只存在当前页面会话里，刷新会丢）");
+  return p;
+}
+
+export async function createCourse(projectId: string, skillId: string): Promise<Course> {
+  const project = projects.get(projectId);
+  const skill = project?.skillTree?.nodes.flatMap((n) => n.children).find((n) => n.id === skillId);
+  const existing = [...courses.values()].find((c) => c.projectId === projectId && c.skillId === skillId);
+  if (existing) return existing;
+
+  const units = seedUnits();
+  const course: Course = {
+    id: uid("course"), projectId, skillId, skillName: skill?.name ?? "未知技能",
+    courseVersion: 1, status: "ready", createdAt: now(), units,
+    progress: { totalUnits: units.length, completedUnits: 0, currentUnitId: units[0]?.unitId ?? null, percent: 0 },
+  };
+  courses.set(course.id, course);
+  return course;
+}
+
+export async function getCourse(courseId: string): Promise<Course> {
+  const c = courses.get(courseId);
+  if (!c) throw new Error("课程不存在");
+  return refresh(c);
+}
+
+export async function getLesson(courseId: string, unitId: string): Promise<Lesson> {
+  const k = key(courseId, unitId);
+  const cached = lessons.get(k);
+  if (cached) return withStates(courseId, unitId, cached);
+
+  const course = courses.get(courseId);
+  const unit = course?.units.find((u) => u.unitId === unitId);
+  const components: Component[] = [
+    {
+      componentId: "comp_01", type: "lesson", title: "三段权限串", required: true,
+      state: "not_started", body: `## ${unit?.title ?? "本单元"}\n\n权限串十位：第一位是文件类型，后九位分三组，每组 r/w/x。\n\n- 第 2–4 位：属主 u\n- 第 5–7 位：属组 g\n- 第 8–10 位：其他人 o`,
+      passScore: null, allowRetry: null, questions: null,
+    },
+    {
+      componentId: "comp_02", type: "example", title: "看一个真实目录", required: true,
+      state: "not_started", body: "```\n-rw-r--r-- 1 root root 1024 Dec 17 09:00 app.log\n```\n\n属主 root 可读写，属组 root 与他人只读。所以 www-data 只能读，不能改。",
+      passScore: null, allowRetry: null, questions: null,
+    },
+    {
+      componentId: "comp_03", type: "quiz", title: "小试", required: true, state: "not_started",
+      body: null, passScore: PASS_SCORE, allowRetry: true, questions: QUESTIONS,
+    },
+  ];
+  const lesson: Lesson = {
+    courseId, unitId, unitTitle: unit?.title ?? "", lessonVersion: 1,
+    components, generatedAt: now(),
+  };
+  lessons.set(k, lesson);
+  return withStates(courseId, unitId, lesson);
+}
+
+function withStates(courseId: string, unitId: string, lesson: Lesson): Lesson {
+  const st = states.get(key(courseId, unitId)) ?? {};
+  return { ...lesson, components: lesson.components.map((c) => ({ ...c, state: st[c.componentId] ?? "not_started" })) };
+}
+
+export async function completeComponent(
+  courseId: string, unitId: string, componentId: string,
+): Promise<ComponentCompleteResult> {
+  const lesson = lessons.get(key(courseId, unitId));
+  const comp = lesson?.components.find((c) => c.componentId === componentId);
+  if (!comp) throw new Error("组件不存在");
+  if (comp.type === "quiz") throw new Error("测验必须交卷完成");
+  const st = states.get(key(courseId, unitId)) ?? {};
+  st[componentId] = "completed";
+  states.set(key(courseId, unitId), st);
+  markInProgress(courseId, unitId);
+  const next = lesson!.components.find((c) => st[c.componentId] !== "completed");
+  return { componentId, state: "completed", unitStatus: "in_progress", currentComponentId: next?.componentId ?? null };
+}
+
+export async function submitAttempt(courseId: string, unitId: string, answers: Answer[]): Promise<AttemptResult> {
+  const results = QUESTIONS.map((q) => {
+    const mine = answers.find((a) => a.questionId === q.questionId);
+    const given = q.type === "fill_blank"
+      ? [(mine?.text ?? "").trim().toLowerCase().replace(/\s+/g, " ")]
+      : [...(mine?.selectedOptionIds ?? [])].sort();
+    const right = [...ANSWERS[q.questionId]].sort();
+    return {
+      questionId: q.questionId,
+      correct: given.length === right.length && given.every((v, i) => v === right[i]),
+      correctAnswer: ANSWERS[q.questionId],
+      explanation: EXPLAIN[q.questionId] ?? "",
+    };
+  });
+  const score = Math.round((results.filter((r) => r.correct).length / results.length) * 100);
+  const passed = score >= PASS_SCORE;
+  const best = Math.max(scores.get(key(courseId, unitId)) ?? 0, score);
+  scores.set(key(courseId, unitId), best);
+  if (passed) {
+    const st = states.get(key(courseId, unitId)) ?? {};
+    st.comp_03 = "completed";
+    states.set(key(courseId, unitId), st);
+    markInProgress(courseId, unitId);
+  }
+  return { unitId, score, passScore: PASS_SCORE, passed, results, bestScore: best, unitStatus: passed ? "in_progress" : "not_started" };
+}
+
+export async function completeUnit(courseId: string, unitId: string): Promise<CompleteResult> {
+  const course = courses.get(courseId)!;
+  const st = states.get(key(courseId, unitId)) ?? {};
+  if ((scores.get(key(courseId, unitId)) ?? 0) < PASS_SCORE) {
+    throw new Error("小试没过，得 80 分才踏上一级");
+  }
+  if (st.comp_01 !== "completed" || st.comp_02 !== "completed") {
+    throw new Error("还有必做内容没看完");
+  }
+  const unit = course.units.find((u) => u.unitId === unitId)!;
+  unit.status = "completed";
+  unit.bestScore = scores.get(key(courseId, unitId)) ?? null;
+  const refreshed = refresh(course);
+  return {
+    unitId, unitStatus: "completed", completedAt: now(),
+    nextUnitId: refreshed.progress.currentUnitId,
+    courseProgress: refreshed.progress,
+    skillCompleted: refreshed.progress.completedUnits === refreshed.progress.totalUnits,
+  };
+}
+
+export async function getProgress(courseId: string): Promise<Progress> {
+  const c = refresh(courses.get(courseId)!);
+  return {
+    courseId, courseVersion: c.courseVersion, currentUnitId: c.progress.currentUnitId,
+    percent: c.progress.percent,
+    units: c.units.map((u) => ({ unitId: u.unitId, status: u.status, bestScore: u.bestScore })),
+  };
+}
+
+function markInProgress(courseId: string, unitId: string) {
+  const course = courses.get(courseId);
+  const unit = course?.units.find((u) => u.unitId === unitId);
+  if (unit && unit.status === "not_started") unit.status = "in_progress";
+  if (course) refresh(course);
+}
+
+function refresh(course: Course): Course {
+  const done = course.units.filter((u) => u.status === "completed").length;
+  const current = course.units.find((u) => u.status !== "completed")?.unitId ?? null;
+  course.progress = {
+    totalUnits: course.units.length,
+    completedUnits: done,
+    currentUnitId: current,
+    percent: course.units.length ? Math.round((done / course.units.length) * 100) : 0,
+  };
+  return course;
+}

@@ -4,7 +4,7 @@
 
 课程：Web 编程 · 期末大作业（AI 协作的 Web 应用开发）
 类别：题目Ⅰ 完整型 · 团队 3 人
-仓库：`https://github.com/<org>/stepwise`（待创建）
+仓库：`https://github.com/zjn55/stepwise`（私有，协作者制）
 在线演示：`https://stepwise.pages.dev`（部署后补）
 
 > 名字取自《礼记·曲礼上》“拾级聚足，连步以上”（拾级读 **shè jí**）：一级一级踏稳，再登上一级。仓库名用 `stepwise`，避开 `shiji` 与“世纪、史记”同音。设计语言与界面词汇见 `docs/施工文档.md` 第 2.7 节。
@@ -24,7 +24,7 @@
 ## 2. 目标用户
 
 有明确学习目标、但不知道按什么顺序补齐的人：想够到某个岗位的求职者与转行者，想系统学一门技能的在校学生与自学者。按"有目标的学习"划分，不限定身份与年龄。
-单一角色：求职学生。第一版不做教师端与管理员端。
+单一角色：学习者。第一版不做教师端与管理员端。
 
 ## 3. 核心使用流程
 
@@ -76,37 +76,36 @@ FastAPI
 
 ```
 stepwise/
-├─ docs/                施工总纲 + 三本个人施工手册 / 接口契约 / AI 输出协议 / adr / acu
+├─ docs/                总纲 + A/B/C 三本手册 + 接口契约 + AI 协议 + 模块交接
 ├─ frontend/
-│  ├─ src/pages/        4 个页面
-│  ├─ src/components/   lesson / example / quiz 三类渲染器
-│  ├─ src/api/          统一请求层
-│  ├─ src/stores/       zustand
-│  ├─ src/types/        与接口契约一一对应
-│  ├─ tests/            Vitest
-│  └─ e2e/              Playwright
+│  ├─ src/pages/        JobPage / SkillTreePage / CoursePage / UnitPage
+│  ├─ src/api/          client.ts（唯一出入口）、types.ts、mock.ts（离线假后端）
+│  └─ src/index.css     Tailwind + 设计令牌
 ├─ backend/
-│  ├─ app/api|services|ai|db|models|schemas/
-│  └─ tests/            pytest
-├─ .env.example
+│  ├─ app/api/          9 个接口
+│  ├─ app/services/     判分、出参、幂等锁
+│  ├─ app/ai/           提示词 → 调用 → 解析 → 校验 → 重试（fake 模式可离线）
+│  └─ tests/            pytest（当前 13 个用例）
+├─ backend/.env.example
+├─ frontend/.env.example
 └─ Makefile
 ```
 
 ## 7. 本地启动
 
-前置：Node ≥ 20、Python ≥ 3.11。
+前置：Node ≥ 20、Python ≥ 3.11。**默认 `AI_MODE=fake`，不需要任何密钥就能跑完整个流程。**
 
-```bash
-# 后端
-cd backend
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp ../.env.example .env                                # 填入 LLM_API_KEY
-uvicorn app.main:app --reload --port 8000
-# 打开 http://127.0.0.1:8000/docs 看接口
+```powershell
+# 后端（终端 1）
+cd D:\Projects\AI\拾级\backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+copy .env.example .env
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+# 打开 http://127.0.0.1:8000/docs 看 9 个接口
 
-# 前端（另开终端）
-cd frontend
+# 前端（终端 2）
+cd D:\Projects\AI\拾级\frontend
 npm install
 npm run dev
 # 打开 http://127.0.0.1:5173
@@ -114,16 +113,20 @@ npm run dev
 
 一键命令（`Makefile`）：`make dev` / `make lint` / `make test` / `make e2e`
 
+想接真模型：把 `backend/.env` 里 `AI_MODE=real` 并填 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`（任何 OpenAI 兼容接口都行，DeepSeek、通义、本地 Ollama 均可）。**B 的解析器写完之前，real 模式会返回 `422 AI_FORMAT_INVALID`，这是预期行为。**
+
 ## 8. 环境变量
 
 | 变量 | 作用 | 位置 |
 | --- | --- | --- |
+| `AI_MODE` | `fake`（默认，离线假数据）/ `real`（真调模型） | backend `.env` |
 | `LLM_API_KEY` | 模型密钥，**只放服务端** | backend `.env` |
 | `LLM_BASE_URL` | 兼容 OpenAI 的接口地址 | backend `.env` |
 | `LLM_MODEL` | 模型名 | backend `.env` |
 | `DATABASE_URL` | 默认 `sqlite:///./stepwise.db` | backend `.env` |
 | `CORS_ORIGINS` | 允许的前端域名，逗号分隔 | backend `.env` |
-| `VITE_API_BASE` | 后端地址，开发为 `http://127.0.0.1:8000/api` | frontend `.env.local` |
+| `VITE_USE_MOCK` | `true` 用前端假数据（离线开发页面） | frontend `.env.local` |
+| `VITE_API_BASE` | 后端地址；留空时走 Vite 代理 | frontend `.env.local` |
 
 `.env` 一律进 `.gitignore`；线上通过平台环境变量注入。**任何密钥不得出现在前端产物或提交记录里。**
 
@@ -142,7 +145,8 @@ npm run dev
 | [`docs/施工文档-A-前端.md`](docs/施工文档-A-前端.md) | A 的个人施工手册（12 个任务 + 判据 + 自查） |
 | [`docs/施工文档-B-AI协议.md`](docs/施工文档-B-AI协议.md) | B 的个人施工手册（11 个任务 + 判据 + 自查） |
 | [`docs/施工文档-C-后端.md`](docs/施工文档-C-后端.md) | C 的个人施工手册（12 个任务 + 判据 + 自查） |
-| [`docs/接口契约.md`](docs/接口契约.md) | 8 个接口的请求响应、错误码、幂等规则 |
+| [`docs/接口契约.md`](docs/接口契约.md) | 9 个接口的请求响应、错误码、幂等规则（v1.1） |
+| [`docs/模块交接与接口定义.md`](docs/模块交接与接口定义.md) | **三人交接的唯一依据**：逐接口 JSON 示例、B→C 函数签名、A→B 的 testid、文件归属、联调命令 |
 | [`docs/AI输出协议.md`](docs/AI输出协议.md) | 三段文本协议、校验规则、提示词模板 |
 | [`docs/分工与任务清单.md`](docs/分工与任务清单.md) | 分工表、WBS 勾选、PR 模板、周节奏 |
 | `docs/adr/` | ADR-001 ~ ADR-005 |
@@ -152,9 +156,11 @@ npm run dev
 
 | 状态 | 内容 |
 | --- | --- |
-| 已完成 | 选题与类别判定、需求与模块划分、接口契约、AI 协议文档、施工文档 |
-| 进行中 | 骨架工程、数据库、协议解析器 |
-| 计划 | 三条链路联调 → 两类测试 → 在线部署 → 答辩材料 |
+| 已完成 | 选题与类别判定、接口契约、AI 协议、施工总纲 + 三本手册 + 模块交接文档 |
+| 已完成 | 后端 9 接口 + 六表 + 判分 + 幂等锁（`pytest -q` → 13 passed；真服务冒烟跑通全链路） |
+| 已完成 | 前端 4 页 + 离线 mock（`npm run dev` 可走完"填 JD → 单元 → 交卷 → 下一级"） |
+| 进行中 | B 的解析器/校验器（`app/ai/parser.py`、`validators.py` 仍是 TODO）、Playwright 脚本 |
+| 计划 | 三类渲染器拆分与视觉 → 两类测试补全 → 在线部署 → 答辩材料 |
 
 ## 12. 已知限制
 
