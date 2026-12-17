@@ -1,0 +1,40 @@
+# ---- 环境与密钥（绝对不能提交）----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---- Python / 后端 ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+coverage.xml
+htmlcov/
+*.db
+*.sqlite
+*.sqlite3
+
+# ---- Node / 前端 ----
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+.eslintcache
+
+# ---- Playwright ----
+test-results/
+playwright-report/
+blob-report/
+
+# ---- 编辑器与系统 ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
