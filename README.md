@@ -76,7 +76,7 @@ FastAPI
 
 ```
 stepwise/
-├─ docs/                施工文档 / 接口契约 / ai-format / adr / acu
+├─ docs/                施工总纲 + 三本个人施工手册 / 接口契约 / AI 输出协议 / adr / acu
 ├─ frontend/
 │  ├─ src/pages/        4 个页面
 │  ├─ src/components/   lesson / example / quiz 三类渲染器
@@ -138,9 +138,13 @@ npm run dev
 
 | 文档 | 内容 |
 | --- | --- |
-| [`docs/施工文档.md`](docs/施工文档.md) | 需求、架构、数据模型、分工、测试、部署、验收 |
+| [`docs/施工文档.md`](docs/施工文档.md) | 共用总纲：需求、架构、数据模型、总流程、测试、部署、验收 |
+| [`docs/施工文档-A-前端.md`](docs/施工文档-A-前端.md) | A 的个人施工手册（12 个任务 + 判据 + 自查） |
+| [`docs/施工文档-B-AI协议.md`](docs/施工文档-B-AI协议.md) | B 的个人施工手册（11 个任务 + 判据 + 自查） |
+| [`docs/施工文档-C-后端.md`](docs/施工文档-C-后端.md) | C 的个人施工手册（12 个任务 + 判据 + 自查） |
 | [`docs/接口契约.md`](docs/接口契约.md) | 8 个接口的请求响应、错误码、幂等规则 |
-| [`docs/ai-format.md`](docs/ai-format.md) | 三段文本协议、校验规则、提示词模板 |
+| [`docs/AI输出协议.md`](docs/AI输出协议.md) | 三段文本协议、校验规则、提示词模板 |
+| [`docs/分工与任务清单.md`](docs/分工与任务清单.md) | 分工表、WBS 勾选、PR 模板、周节奏 |
 | `docs/adr/` | ADR-001 ~ ADR-005 |
 | `docs/acu/` | ACU-01 ~ ACU-05 |
 

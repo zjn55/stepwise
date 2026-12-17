@@ -1,0 +1,138 @@
+# 施工手册 · 成员 C：后端、数据与部署
+
+> 你负责 **M2 技能课程与单元**、**M3 学习与测验进度**、持久化；跨模块工程任务「构建部署」。
+> 上游依据：`docs/接口契约.md`（对外唯一标准）、`docs/施工文档.md` 第 5 节（数据模型）。
+> 你只改 `backend/app/{api,services,db,models,schemas}`、`backend/tests`、`Dockerfile`、`.github/`。
+> **不要动 `backend/app/ai/`**——那是 B 的地盘，你只调用它的三个函数。
+
+---
+
+## 0. 你要守住的四条底线
+
+1. **AI 调用在事务外。** 先拿到校验通过的对象，再开事务写库。事务里发网络请求，等于给自己埋锁。
+2. **答案不下发。** 接口 5 返回前必须剔除 `answer` / `explanation`，只留题干与选项。
+3. **幂等。** 同一个单元重复点"生成"不能产生两份内容。
+4. **归属校验。** 每个带 `course_id` / `project_id` 的请求都要校验属于当前 `X-User-Id`，否则越权读。
+
+---
+
+## 1. 任务清单
+
+### C0 服务骨架
+
+`backend/app/main.py`：FastAPI 实例、CORS（读 `CORS_ORIGINS`）、全局异常处理器（把异常转成契约 1.3 的错误结构）、`/healthz`。配置用 `pydantic-settings` 读 `.env`。
+
+- **判据**：`uvicorn app.main:app --reload` 起来，`/docs` 能打开，`/healthz` 返回 200；随便抛一个未捕获异常，返回的是 500 + `INTERNAL_ERROR` 而不是 HTML 堆栈
+
+### C1 六张表
+
+按 `施工文档.md` 5.3 的 DDL 建 SQLAlchemy 2.0 模型 + `init_db()`：`users` / `learning_projects` / `skill_courses` / `unit_lessons` / `unit_progress` / `quiz_attempts`。
+
+- **判据**：空库启动自动建表；SQLite 连接带 `check_same_thread=False`；`parsed_document` 存 `model_dump_json()` 字符串
+- **注意**：`UNIQUE (course_id, unit_id, lesson_version)` 这类约束必须真在库里，别只靠代码判断
+
+### C2 schemas
+
+请求/响应 Pydantic 模型，字段名与 `接口契约.md` 第 2 节**一字不差**；枚举用 `Literal`，不用裸 `str`。
+
+- **判据**：`/docs` 里的 schema 与契约逐字段对得上；前端 `types/api.ts` 能直接照抄
+
+### C3 用户中间件
+
+读 `X-User-Id`，不存在则建 `users` 行；缺失该头返回 `401 USER_ID_REQUIRED`。
+
+- **判据**：不带头发请求拿到 401；带新 uuid 自动建行；带别人的 id 读不到别人的项目（404）
+
+### C4 接口 1、2（项目与技能树）
+
+`POST /api/projects` 调 `generate_skill_tree`，成功落库返回 `Project`；失败返回 422 `AI_FORMAT_INVALID`，**不落库半成品**。
+`GET /api/projects/{id}` 有技能树就直接返回，**不重新调 AI**。
+
+- **判据**：连续 GET 两次，AI 调用次数为 0（用 monkeypatch 断言）
+
+### C5 接口 3、4（课程与单元目录）
+
+`POST /api/projects/{pid}/skills/{sid}/course`：已有且 `regenerate=false` → 直接返回；`regenerate=true` → `course_version + 1`，旧版本保留。
+`GET /api/courses/{id}`：返回单元目录 + 进度 + 百分比。
+
+- **判据**：同一技能连点 3 次只产生 1 条 `skill_courses`；`regenerate` 后变 2 条且旧的可查
+
+### C6 接口 5（单元文档）
+
+先查 `unit_lessons` 有没有 `(course_id, unit_id, lesson_version)`：有就返回，没有才调 `generate_unit_lesson` → 校验 → 事务写。
+
+- **判据**：
+  - 响应 JSON 里搜不到 `answer` / `explanation` 字段（写单测断言）
+  - `unit_id` 不属于该课程 → 409 `COURSE_STATE_INVALID`
+  - 并发生成 → 409 `GENERATION_IN_PROGRESS`，不产生两条
+
+### C7 接口 6（判分）——本项目业务核心
+
+服务端判分，三种题型：
+
+| 题型 | 规则 |
+| --- | --- |
+| `single_choice` | 集合相等且大小 1 |
+| `multiple_choice` | 集合完全相等（乱序不影响），漏选/多选都算错 |
+| `fill_blank` | `strip()` + 按 `case_sensitive` 归一，命中任一 `ACCEPT` 即对 |
+
+写 `quiz_attempts`（每次提交都写），`best_score` 取历史最高；返回 `explanation` 与 `correctAnswer`。
+
+- **判据**：单测覆盖 79 分不通过 / 80 分通过 / 重复提交取最高 / 未答题算错 / 多选乱序判对
+
+### C8 接口 7、8（完成推进与进度快照）
+
+`complete`：`best_score < pass_score` → 409 `NOT_PASSED`；必做组件未完成 → `REQUIRED_COMPONENT_PENDING`；通过则 `unit_progress.status=completed`、返回 `nextUnitId`、全部完成则 `skillCompleted=true`。
+`progress`：只读快照，供前端刷新恢复。
+
+- **判据**：单元全完成后 `nextUnitId` 为 null；游标只前进不倒退
+
+### C9 幂等锁
+
+内存字典或「状态字段置 generating」，包住 C4/C5/C6 的生成动作；同资源并发第二个请求返回 409。
+
+- **判据**：两个并发请求打同一单元，只有一个真的调了 AI
+
+### C10 后端单测
+
+判分、幂等、归属校验、`strip_answers`、恢复不重生成（AI 调用计数为 0）。
+
+- **判据**：`pytest -q` 全绿；AI 层一律用 B 的 `FakeAIService`，不打真模型
+
+### C11 构建部署（你的跨模块工程任务）
+
+- `Dockerfile`（python:3.11-slim，`uvicorn app.main:app --host 0.0.0.0 --port $PORT`）
+- `.github/workflows/ci.yml`：`ruff check` + `pytest`；前端 job 跑 `tsc --noEmit` + `npm test`
+- 线上：Render Web Service（或 Fly.io）+ 持久磁盘 SQLite（不可持久就换托管 Postgres，只改 `DATABASE_URL`）
+- CORS 白名单加前端域名；密钥全部走平台环境变量
+
+- **判据**：CI 绿；线上 `/healthz` 可访问；线上能真调一次模型（有些平台出网受限，要提前验）
+
+---
+
+## 2. 你欠别人的 / 别人欠你的
+
+| 方向 | 内容 | 没有时怎么办 |
+| --- | --- | --- |
+| 你等 B | 三个生成函数 + `AIGenerationError` | 第一天用 `FakeAIService` 顶着，别停 |
+| 你给 A | 8 个接口的真实响应 | 契约已冻结，A 用 mock 先跑 |
+| 你给 B | 无（B 不需要数据库） | — |
+| 你给全员 | 线上地址、环境变量说明、CI 结果 | W3 交付 |
+
+---
+
+## 3. 交付判据（PR 合并前自查）
+
+- [ ] `pytest -q` 全绿
+- [ ] `ruff check .` / `ruff format --check .` 通过
+- [ ] 契约 8 个接口在 `/docs` 里全部可调
+- [ ] 响应里没有 `answer` / `explanation`（接口 5）
+- [ ] 越权读别人的 course 返回 404
+- [ ] 重复点击生成只落一条数据
+- [ ] `.env` 没进仓库（`git status` 检查过）
+
+## 4. 三个最容易翻车的点
+
+1. **事务里调 AI**：模型 40s，数据库锁 40s，并发直接卡死；而且 AI 失败时事务回滚，重试逻辑会变复杂
+2. **`best_score` 被低分覆盖**：要 `max(old, new)`，不是直接赋值
+3. **忘了归属校验**：`GET /api/courses/{id}` 不查 user_id，别人猜个 id 就能读你的课程——这是漏洞，不是小问题

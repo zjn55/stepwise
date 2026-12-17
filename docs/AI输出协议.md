@@ -1,0 +1,566 @@
+# 拾级 · AI 输出协议与校验规则（ai-format v1）
+
+> 负责人：B（成员 B 的专属交付物）
+> 相关文件：`backend/app/ai/parser.py`、`backend/app/ai/validators.py`、`backend/app/ai/prompts/`
+> 变更规则：协议一改，解析器、校验器、单测、提示词四处必须同一 PR 内更新。
+
+---
+
+## 0. 为什么不用 JSON
+
+| 方案 | 优点 | 问题 |
+| --- | --- | --- |
+| JSON | 标准、有现成 Schema | 大量引号/转义，中文长正文 token 开销大；模型容易少一个括号整份报废 |
+| Markdown | 可读 | 结构不固定，正则解析脆弱 |
+| **段落式协议（本方案）** | 省 token、可逐行解析、易做增量校验、错误定位到行 | 必须自己写解析器与校验器，且必须防"正文里混入保留标记" |
+
+结论：采用段落式协议，代价由 B 承担——**解析器与校验器就是本项目的核心工程工作之一**，也是 ACU 的主要素材来源。
+
+---
+
+## 1. 词法与行级规则
+
+1. 编码 UTF-8，行分隔 `\n`（解析前统一把 `\r\n`、`\r` 归一）。
+2. 一条字段行格式：`KEY: value`，`KEY` 为大写字母与下划线，`: ` 之后到行尾为值（右侧空白去除，内部空格保留）。
+3. **保留标记**（必须独占一行，忽略行首尾空白后精确匹配）：
+
+```
+DOC: <TYPE>   END_DOC
+NODE: <KIND>  END_NODE
+UNIT: <id>    END_UNIT
+COMPONENT: <type>  END_COMPONENT
+QUESTION: <id>     END_QUESTION
+BODY:         END_BODY
+```
+
+4. 值里不允许出现裸换行；需要多行文本只能用 `BODY:` 块。
+5. 转义：一行若以反斜杠开头（如 `\DOC: xxx`），解析时去掉反斜杠并按普通文本处理。仅用于正文，不用于字段行。
+6. 解析器忽略空行；但**空行不能出现在 `KEY: value` 中间**（否则该行判为非法行，记一条 warning）。
+7. 未知 `KEY` → 记 warning 并忽略，不失败（容许模型多写字段）。
+8. 缺失必需 `KEY` → 失败。
+9. 出现未闭合块（有 `QUESTION:` 无 `END_QUESTION`）→ 失败，错误定位到起始行号。
+
+---
+
+## 2. 文档一：SKILL_TREE（岗位 → 技能树）
+
+### 2.1 结构
+
+```
+DOC: SKILL_TREE
+VERSION: 1
+JOB_TITLE: <岗位名>
+JOB_SUMMARY: <一句话岗位综述，≤120 字>
+NODE: CATEGORY
+ID: <唯一 id>
+NAME: <分类名>
+PARENT: -                 # 顶层分类写 -
+END_NODE
+NODE: SKILL
+ID: <唯一 id>
+NAME: <技能名>
+PARENT: <所属 CATEGORY 的 id>
+DESCRIPTION: <这个技能能做什么，≤80 字>
+RELEVANCE: <对应岗位要求的哪一句>
+PRIORITY: 1               # 1 最优先
+PREREQUISITES: -          # 或 "skill_a, skill_b"
+END_NODE
+...
+END_DOC
+```
+
+### 2.2 完整示例（可直接作为少样本）
+
+```
+DOC: SKILL_TREE
+VERSION: 1
+JOB_TITLE: Linux 运维实习生
+JOB_SUMMARY: 负责 Linux 服务器日常维护、基础故障排查与 Shell 脚本自动化。
+NODE: CATEGORY
+ID: cat_system
+NAME: 系统管理
+PARENT: -
+END_NODE
+NODE: CATEGORY
+ID: cat_network
+NAME: 网络与服务
+PARENT: -
+END_NODE
+NODE: SKILL
+ID: sk_permissions
+NAME: Linux 文件权限管理
+PARENT: cat_system
+DESCRIPTION: 理解所有者、所属组、其他人三类权限位并正确修改
+RELEVANCE: 岗位要求“日常维护服务器目录与文件访问”
+PRIORITY: 1
+PREREQUISITES: -
+END_NODE
+NODE: SKILL
+ID: sk_process
+NAME: Linux 进程管理
+PARENT: cat_system
+DESCRIPTION: 查看、定位并处理异常进程
+RELEVANCE: 岗位要求“基础故障排查”
+PRIORITY: 2
+PREREQUISITES: sk_permissions
+END_NODE
+NODE: SKILL
+ID: sk_sshd
+NAME: SSH 远程登录与配置
+PARENT: cat_network
+DESCRIPTION: 配置密钥登录并排查连接失败
+RELEVANCE: 岗位要求“服务器远程维护”
+PRIORITY: 3
+PREREQUISITES: -
+END_NODE
+END_DOC
+```
+
+### 2.3 校验规则（业务层）
+
+| 编号 | 规则 | 失败后处理 |
+| --- | --- | --- |
+| T1 | 至少 1 个 `CATEGORY`、至少 3 个 `SKILL` | 重试；仍失败则报 `SKILL_TREE_TOO_SMALL` |
+| T2 | 所有 `ID` 全局唯一 | 重试 |
+| T3 | `CATEGORY` 的 `PARENT` 必须为 `-` 或另一个 `CATEGORY` | 重试 |
+| T4 | `SKILL` 的 `PARENT` 必须是存在的 `CATEGORY`，且不为 `-` | 重试 |
+| T5 | **叶节点互斥**：任意两个 `SKILL` 的 `NAME` 不得存在包含关系（去空格、去"Linux/基础/入门"等修饰后做子串判定） | 重试，错误信息点名两技能 |
+| T6 | 不允许一个 `SKILL` 的 `DESCRIPTION` 完整包含另一个 `SKILL` 的 `NAME` | 重试 |
+| T7 | `PREREQUISITES` 里的 id 必须存在且不是自己 | 重试 |
+| T8 | `PRIORITY` 为 1—5 的整数 | 越界则截断取最近值（不失败） |
+
+> T5 是整个协议最容易出问题的地方。模型天然爱输出"Linux 基础 → Linux 文件权限"这类父子技能，必须在提示词里明确禁止，并在校验器里兜底。这一条建议直接做成 ACU-01。
+
+---
+
+## 3. 文档二：UNIT_PLAN（技能 → 单元目录）
+
+### 3.1 结构
+
+```
+DOC: UNIT_PLAN
+VERSION: 1
+SKILL_ID: <技能 id>
+SKILL_NAME: <技能名>
+UNIT_COUNT: <单元数量，必须等于下面 UNIT 块个数>
+UNIT: <unit_id，如 unit_01>
+TITLE: <单元标题>
+ORDER: 1                  # 从 1 递增
+ESTIMATED_MINUTES: 20
+OBJECTIVE: <学习目标，可重复多行，2—3 条>
+SCOPE: <知识点，逗号分隔>
+PASS_RULE: 正确完成至少 80% 的单元测试
+END_UNIT
+...
+END_DOC
+```
+
+### 3.2 完整示例
+
+```
+DOC: UNIT_PLAN
+VERSION: 1
+SKILL_ID: sk_permissions
+SKILL_NAME: Linux 文件权限管理
+UNIT_COUNT: 3
+UNIT: unit_01
+TITLE: 用户、组与权限模型
+ORDER: 1
+ESTIMATED_MINUTES: 20
+OBJECTIVE: 区分文件所有者、所属组和其他用户
+OBJECTIVE: 解释读、写、执行三类权限位
+SCOPE: owner, group, other, rwx
+PASS_RULE: 正确完成至少 80% 的单元测试
+END_UNIT
+UNIT: unit_02
+TITLE: 查看与修改权限
+ORDER: 2
+ESTIMATED_MINUTES: 25
+OBJECTIVE: 读懂 ls -l 输出的权限串
+OBJECTIVE: 根据目标选择 chmod 的符号模式或数字模式
+SCOPE: ls -l, chmod, 符号模式, 数字模式
+PASS_RULE: 正确完成至少 80% 的单元测试
+END_UNIT
+UNIT: unit_03
+TITLE: 权限场景排错
+ORDER: 3
+ESTIMATED_MINUTES: 20
+OBJECTIVE: 根据报错定位是权限还是属主问题
+SCOPE: umask, chown, 常见 Permission denied
+PASS_RULE: 正确完成至少 80% 的单元测试
+END_UNIT
+END_DOC
+```
+
+### 3.3 校验规则
+
+| 编号 | 规则 |
+| --- | --- |
+| U1 | `SKILL_ID` 必须等于请求里的技能 id，否则失败（防串题） |
+| U2 | `UNIT_COUNT` 必须等于实际 `UNIT` 块数 |
+| U3 | `UNIT` 数量 2—6；少于 2 视为规划不完整 → 重试 |
+| U4 | `unit_id` 唯一，`ORDER` 从 1 连续递增无跳号 |
+| U5 | 每单元至少 1 条 `OBJECTIVE`、非空 `SCOPE`、`ESTIMATED_MINUTES` 为 5—120 整数 |
+| U6 | 单元标题去重（相似度 > 0.9 视为重复） |
+
+---
+
+## 4. 文档三：UNIT_LESSON（单元 → 学习流水线）
+
+### 4.1 结构
+
+```
+DOC: UNIT_LESSON
+VERSION: 1
+SKILL_ID: <技能 id>
+UNIT_ID: <单元 id>
+TITLE: <单元标题>
+COMPONENT: lesson        # lesson | example | quiz
+ID: <comp_id，全局唯一>
+TITLE: <组件标题>
+BODY:
+<多行 Markdown 正文>
+END_BODY
+END_COMPONENT
+COMPONENT: quiz
+ID: comp_03
+TITLE: 权限模型小测
+PASS_SCORE: 80
+ALLOW_RETRY: true
+QUESTION: <q_id>
+TYPE: single_choice     # single_choice | multiple_choice | fill_blank
+DIFFICULTY: easy        # easy | medium | hard
+PROMPT: <题干，单行>
+OPTION: A | <选项文本>
+OPTION: B | <选项文本>
+ANSWER: B               # 多选写 "A, B"；填空不用此行
+EXPLANATION: <解析，单行，≤120 字>
+KNOWLEDGE: <知识点，逗号分隔>
+END_QUESTION
+END_COMPONENT
+END_DOC
+```
+
+填空题专用字段：
+
+```
+QUESTION: q_03
+TYPE: fill_blank
+DIFFICULTY: easy
+PROMPT: 使用 ____ 命令查看当前所在目录。
+BLANK_COUNT: 1
+ACCEPT: pwd
+ACCEPT: print working directory
+CASE_SENSITIVE: false
+EXPLANATION: pwd 是 print working directory 的缩写。
+KNOWLEDGE: 工作目录
+END_QUESTION
+```
+
+### 4.2 完整示例
+
+```
+DOC: UNIT_LESSON
+VERSION: 1
+SKILL_ID: sk_permissions
+UNIT_ID: unit_01
+TITLE: 用户、组与权限模型
+COMPONENT: lesson
+ID: comp_01
+TITLE: Linux 权限的三个对象
+BODY:
+Linux 的每个文件都有三类主体：所有者（owner）、所属组（group）、其他人（other）。
+
+每个主体拥有读（r）、写（w）、执行（x）三种权限，依次对应 4、2、1 的数值。
+END_BODY
+END_COMPONENT
+COMPONENT: example
+ID: comp_02
+TITLE: 读一个权限串
+BODY:
+`-rwxr-x---` 从左到右：第 1 位是文件类型（- 表示普通文件），随后每 3 位一组。
+
+- 所有者：rwx → 可读写执行
+- 所属组：r-x → 可读可执行
+- 其他人：--- → 无权限
+END_BODY
+END_COMPONENT
+COMPONENT: quiz
+ID: comp_03
+TITLE: 权限模型小测
+PASS_SCORE: 80
+ALLOW_RETRY: true
+QUESTION: q_01
+TYPE: single_choice
+DIFFICULTY: easy
+PROMPT: 权限串 -rw-r----- 中，所属组拥有什么权限？
+OPTION: A | 读取和写入
+OPTION: B | 仅读取
+OPTION: C | 读取、写入和执行
+OPTION: D | 没有任何权限
+ANSWER: B
+EXPLANATION: 所属组对应第二组三位 r--，只有读取权限。
+KNOWLEDGE: 所属组, 权限位
+END_QUESTION
+QUESTION: q_02
+TYPE: multiple_choice
+DIFFICULTY: medium
+PROMPT: 以下哪些权限位组合是合法写法？
+OPTION: A | rwx
+OPTION: B | rw-
+OPTION: C | rwxr
+OPTION: D | ---
+ANSWER: A, B, D
+EXPLANATION: 每组必须是三位，rwxr 只有四位而缺组，不合法。
+KNOWLEDGE: 权限位
+END_QUESTION
+QUESTION: q_03
+TYPE: fill_blank
+DIFFICULTY: easy
+PROMPT: 查看文件的详细权限信息，常用命令是 ls ____ 。
+BLANK_COUNT: 1
+ACCEPT: -l
+ACCEPT: -al
+CASE_SENSITIVE: false
+EXPLANATION: ls -l 以长格式输出权限、属主、时间等信息。
+KNOWLEDGE: ls -l
+END_QUESTION
+END_COMPONENT
+END_DOC
+```
+
+### 4.3 校验规则
+
+| 编号 | 规则 |
+| --- | --- |
+| L1 | `SKILL_ID` / `UNIT_ID` 必须与请求一致 |
+| L2 | `COMPONENT` 类型只允许 `lesson` / `example` / `quiz`，其他类型 → 失败 |
+| L3 | 组件数量 3—8；至少 1 个 `lesson` 且至少 1 个 `quiz` |
+| L4 | `comp_id` 唯一；`TITLE` 非空 |
+| L5 | `lesson`/`example` 必须有非空 `BODY`（≤1500 字，超出截断并 warning） |
+| L6 | `quiz` 必须含 2—6 道题；`PASS_SCORE` 为 60/70/80/90 之一（其他值取最近档） |
+| L7 | `single_choice`：`OPTION` 恰为 4 个，`ANSWER` 恰好 1 个且命中某选项 id |
+| L8 | `multiple_choice`：`OPTION` 3—5 个，`ANSWER` 至少 2 个且全部命中选项 id；不能全选（全选说明区分度为零，warning） |
+| L9 | `fill_blank`：`ACCEPT` 至少 1 条且非空；`PROMPT` 中 `____` 数量应等于 `BLANK_COUNT`（不等只 warning） |
+| L10 | `EXPLANATION` 非空；`KNOWLEDGE` 至少 1 项 |
+| L11 | 题干、选项文本内不得出现保留标记（出现 → 视为正文逃逸，失败） |
+| L12 | 题干不含"以上都对/都不对"以外的歧义表述（仅提示，不做硬校验） |
+
+---
+
+## 5. 解析器实现要求（B 的交付物）
+
+### 5.1 接口
+
+```python
+# backend/app/ai/parser.py
+class ParseError(Exception):
+    def __init__(self, message: str, line: int | None = None): ...
+
+def detect_doc_type(text: str) -> Literal["SKILL_TREE", "UNIT_PLAN", "UNIT_LESSON"]
+
+def parse_skill_tree(text: str) -> SkillTreeDoc       # 只做词法/结构，不做业务规则
+def parse_unit_plan(text: str) -> UnitPlanDoc
+def parse_unit_lesson(text: str) -> UnitLessonDoc
+```
+
+### 5.2 处理顺序
+
+```
+normalize(换行) → 逐行扫描 → 状态机（顶层 / NODE / UNIT / COMPONENT / QUESTION / BODY）
+→ 收集字段 → 遇到 END_* 闭合块 → 产出结构对象
+```
+
+要点：
+
+- 状态机用显式 `state` 变量，不要用多层正则嵌套。
+- 每个结构对象记录 `line_no` 起始行，错误信息必须带行号——否则 B 的 ACU 写不出"怎么定位"。
+- `BODY:` 之后到 `END_BODY` 之间**原样保留**（保留内部缩进和空行），只做 `\` 转义还原。
+- 解析结果直接是 Pydantic 模型，便于下一步校验与落库（`parsed_document` 存 `model_dump_json()`）。
+
+### 5.3 校验器
+
+**词法/结构校验在 parser，业务规则在 validators**，两层分开，各写单测：
+
+```python
+# backend/app/ai/validators.py
+def validate_skill_tree(doc: SkillTreeDoc) -> list[RuleError]   # 空列表 = 通过
+def validate_unit_plan(doc: UnitPlanDoc, *, skill_id: str) -> list[RuleError]
+def validate_unit_lesson(doc: UnitLessonDoc, *, skill_id: str, unit_id: str, plan_unit_ids: set[str]) -> list[RuleError]
+```
+
+`RuleError` 至少含 `rule`（如 `T5`）、`message`、`path`（如 `nodes[3].name`）。
+
+### 5.4 修复重试（只重试 1 次）
+
+装配第二次提示时追加：
+
+```
+你上一次的输出没有通过校验，请只修正下列问题后重新输出完整文档，不要输出解释文字。
+
+校验错误：
+- [T5] 技能「Linux 基础」包含技能「Linux 文件权限」，叶节点不允许互相包含
+- [L7] q_02 的 ANSWER 为 C，但该题不存在 id 为 C 的选项
+
+上次输出（仅作参考，不要原样重复错误）：
+<<<
+<原始文本>
+>>>
+```
+
+- 第二次仍失败 → 抛 `AI_FORMAT_INVALID`，`details.errors` 带回全部 `RuleError.message`
+- **两轮原始文本都写入日志**（`ai_calls` 日志文件或 `raw_document` 字段），这是可追溯性的证据
+- 重试次数写死为 1，不做无限重试（成本与延迟都不可控）
+
+---
+
+## 6. 提示词模板
+
+### 6.1 通用系统提示（三个文档共用）
+
+```
+你是一个课程内容结构化生成器。你的唯一任务是把给定信息转换成指定的纯文本协议文档。
+
+硬性要求：
+1. 只输出协议文档本身，不要任何解释、前言、结语，不要使用 Markdown 代码围栏（不要 ```）。
+2. 第一条非空行必须是 DOC: <类型>，最后一条非空行必须是 END_DOC。
+3. 字段一律写成 KEY: value，一行一个字段，不要缩进。
+4. 多行文本只能放在 BODY: 与 END_BODY 之间；正文中禁止出现任何独占一行的保留标记
+   （DOC:、END_DOC、NODE:、END_NODE、UNIT:、END_UNIT、COMPONENT:、END_COMPONENT、
+     QUESTION:、END_QUESTION、BODY:、END_BODY）。若确需出现，请在行首加反斜杠 \ 转义。
+5. 严格遵守给定字段顺序与取值范围，不要新增字段。
+6. 全部使用简体中文（命令、代码、英文术语可保留原文）。
+7. 不要编造与岗位无关的技能或题目；不确定的内容要写得保守、可验证。
+```
+
+### 6.2 SKILL_TREE 任务提示
+
+```
+请根据下面的岗位信息，输出一份技能树文档。
+
+岗位名称：{job_title}
+岗位描述：
+{job_description}
+
+结构要求：
+- 2—4 个分类（CATEGORY），每个分类下 2—4 个技能（SKILL），技能总数 4—10 个。
+- CATEGORY 只做分组，本身不是可学习内容；真正学习的是 SKILL。
+- 关键约束：不同 SKILL 之间不允许互相包含。例如不允许出现「Linux 基础」和「Linux 文件权限」
+  这样的组合，因为它们会重复学习。请把技能拆成并列、互不覆盖的能力项。
+- 每个 SKILL 的 RELEVANCE 必须引用岗位描述里的具体说法。
+- PREREQUISITES 只表示学习先后，不是树结构，可以为空(-)。
+
+字段与顺序（严格遵守）：
+DOC: SKILL_TREE
+VERSION: 1
+JOB_TITLE:
+JOB_SUMMARY:
+NODE: CATEGORY / ID / NAME / PARENT / END_NODE
+NODE: SKILL / ID / NAME / PARENT / DESCRIPTION / RELEVANCE / PRIORITY / PREREQUISITES / END_NODE
+END_DOC
+
+参考样例：
+{skill_tree_fewshot}
+```
+
+### 6.3 UNIT_PLAN 任务提示
+
+```
+请为技能「{skill_name}」（id: {skill_id}）规划学习单元目录。
+
+该技能在岗位中的定位：{skill_description}
+岗位描述：{job_description}
+
+结构要求：
+- 2—5 个单元，按从基础到应用的顺序排列，像教材的单元一样有明确边界。
+- 每个单元学完必须能用题目测出来，所以 OBJECTIVE 要可验证。
+- 单个单元学习量控制在 15—35 分钟。
+- 单元之间不重复。若技能很简单，就少给单元，不要硬凑。
+
+字段与顺序：
+DOC: UNIT_PLAN / VERSION: 1 / SKILL_ID / SKILL_NAME / UNIT_COUNT / 每个 UNIT 块
+UNIT 块内顺序：UNIT / TITLE / ORDER / ESTIMATED_MINUTES / OBJECTIVE(可多行) / SCOPE / PASS_RULE / END_UNIT
+UNIT_COUNT 必须等于 UNIT 块个数。
+
+参考样例：
+{unit_plan_fewshot}
+```
+
+### 6.4 UNIT_LESSON 任务提示
+
+```
+请为「{skill_name}」的第 {order} 单元生成学习流水线文档。
+
+单元标题：{unit_title}
+学习目标：{objectives}
+知识点范围：{scope}
+学习量：约 {estimated_minutes} 分钟
+
+结构要求：
+- 3—6 个组件，按以下顺序：1 个 lesson（讲解）→ 1—2 个 example（示例）→ 1 个 quiz（测验）。
+- lesson/example 的 BODY 用简洁的 Markdown，不要超过 400 字，不要写"在本节中我们将……"这类空话。
+- quiz 放 3—5 道题，题型可混合 single_choice / multiple_choice / fill_blank。
+- 题目必须能由本单元的 BODY 内容回答，不要考单元范围之外的知识。
+- 单选恰好 4 个选项；多选 3—5 个选项且正确答案 ≥2 个。
+- 每题都要写 EXPLANATION（1 句话说明为什么）。
+- 不要输出 ANSWER 之外的答案信息，不要在 PROMPT 里泄露答案。
+
+字段与顺序：
+DOC: UNIT_LESSON / VERSION: 1 / SKILL_ID / UNIT_ID / TITLE
+COMPONENT: lesson|example → ID / TITLE / BODY: ... END_BODY / END_COMPONENT
+COMPONENT: quiz → ID / TITLE / PASS_SCORE / ALLOW_RETRY / 多个 QUESTION 块 / END_COMPONENT
+QUESTION 块内顺序：QUESTION / TYPE / DIFFICULTY / PROMPT / OPTION(A 起) / ANSWER 或 ACCEPT / EXPLANATION / KNOWLEDGE / END_QUESTION
+END_DOC
+
+参考样例：
+{unit_lesson_fewshot}
+```
+
+### 6.5 调用参数建议
+
+| 参数 | 值 | 理由 |
+| --- | --- | --- |
+| temperature | 0.3（lesson 可 0.5） | 结构化输出要稳 |
+| max_tokens | 技能树 1200 / 单元目录 900 / 单元文档 2000 | 按协议样例估的余量，超了会被截断导致缺 `END_DOC` |
+| 超时 | 45s | 超过就让前端重试 |
+| 截断检测 | 响应 `finish_reason == "length"` 或解析缺 `END_DOC` | 一律走重试，不要当格式错误 |
+
+---
+
+## 7. 错误与可观测性
+
+每次 AI 调用记一条结构化日志（文件或表都行）：
+
+```json
+{
+  "call_id": "call_9f1",
+  "doc_type": "UNIT_LESSON",
+  "prompt_version": "lesson-v1",
+  "model_id": "gpt-4o-mini",
+  "attempt": 1,
+  "latency_ms": 8421,
+  "finish_reason": "stop",
+  "parse_ok": false,
+  "rule_errors": ["[L7] q_02 ANSWER 未命中选项"],
+  "content_hash": "sha256:..."
+}
+```
+
+用途：第 5 章"测试与质量"里可以出统计（三种文档的一次通过率、最常见的失败规则），比空口说"我们做了校验"有说服力得多；也是 ACU 的验证材料。
+
+---
+
+## 8. 交付给 A 与 C 的边界
+
+- **给 A**：只需要 `接口契约.md` 里的字段；A 不需要知道协议长什么样。任何"前端要自己解析 AI 文本"的提议一律否决。
+- **给 C**：`ai` 层暴露三个函数，签名固定，返回值是 Pydantic 模型：
+
+```python
+# backend/app/ai/service.py
+async def generate_skill_tree(job_title: str, job_description: str) -> SkillTreeDoc
+async def generate_unit_plan(skill_id: str, skill_name: str, skill_description: str, job_description: str) -> UnitPlanDoc
+async def generate_unit_lesson(skill_id: str, unit: UnitPlanItem, skill_name: str) -> UnitLessonDoc
+```
+
+- `ai` 层不碰数据库、不做权限、不生成 id（id 由模型给，服务层校验唯一后原样使用）。
+- 失败统一抛 `AIGenerationError(code="AI_FORMAT_INVALID", errors=[...])`，由 C 的异常处理器转成 422。
