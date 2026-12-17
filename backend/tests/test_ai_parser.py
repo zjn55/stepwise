@@ -4,8 +4,12 @@ import pytest
 
 from app.ai.models import AIGenerationError
 from app.ai.parser import (
-    ParseError, detect_doc_type, parse_skill_tree, parse_unit_lesson,
-    parse_unit_plan, strip_code_fence,
+    ParseError,
+    detect_doc_type,
+    parse_skill_tree,
+    parse_unit_lesson,
+    parse_unit_plan,
+    strip_code_fence,
 )
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
@@ -19,12 +23,16 @@ def load(name: str) -> str:
 # 正常样例
 # --------------------------------------------------------------------------
 
+
 def test_detect_doc_type():
     assert detect_doc_type(load("valid_skill_tree.txt")) == "SKILL_TREE"
     assert detect_doc_type(load("valid_unit_plan.txt")) == "UNIT_PLAN"
     assert detect_doc_type(load("valid_unit_lesson.txt")) == "UNIT_LESSON"
     # 前面有空行 / 代码围栏也能认
-    assert detect_doc_type("\n```text\n" + load("valid_skill_tree.txt") + "\n```\n") == "SKILL_TREE"
+    assert (
+        detect_doc_type("\n```text\n" + load("valid_skill_tree.txt") + "\n```\n")
+        == "SKILL_TREE"
+    )
 
 
 def test_detect_doc_type_rejects_unknown():
@@ -61,15 +69,27 @@ def test_parse_unit_plan_ok():
     assert doc.skill_name == "Linux 文件权限管理"
     assert len(doc.units) == 3
     u1 = doc.units[0]
-    assert (u1.unit_id, u1.title, u1.order, u1.estimated_minutes) == ("unit_01", "用户、组与权限模型", 1, 20)
-    assert u1.learning_objectives == ["区分文件所有者、所属组和其他用户", "解释读、写、执行三类权限位"]
+    assert (u1.unit_id, u1.title, u1.order, u1.estimated_minutes) == (
+        "unit_01",
+        "用户、组与权限模型",
+        1,
+        20,
+    )
+    assert u1.learning_objectives == [
+        "区分文件所有者、所属组和其他用户",
+        "解释读、写、执行三类权限位",
+    ]
     assert u1.scope == ["owner", "group", "other", "rwx"]
     assert [u.order for u in doc.units] == [1, 2, 3]
 
 
 def test_parse_unit_lesson_ok():
     doc = parse_unit_lesson(load("valid_unit_lesson.txt"))
-    assert (doc.skill_id, doc.unit_id, doc.unit_title) == ("sk_permissions", "unit_01", "用户、组与权限模型")
+    assert (doc.skill_id, doc.unit_id, doc.unit_title) == (
+        "sk_permissions",
+        "unit_01",
+        "用户、组与权限模型",
+    )
     assert [c.type for c in doc.components] == ["lesson", "example", "quiz"]
     lesson, example, quiz = doc.components
     assert "三类主体" in lesson.body
@@ -92,8 +112,11 @@ def test_parse_unit_lesson_ok():
 # 词法与行级规则
 # --------------------------------------------------------------------------
 
+
 def test_code_fence_and_crlf_are_tolerated():
-    text = "```text\r\n" + load("valid_skill_tree.txt").replace("\n", "\r\n") + "\r\n```"
+    text = (
+        "```text\r\n" + load("valid_skill_tree.txt").replace("\n", "\r\n") + "\r\n```"
+    )
     doc = parse_skill_tree(text)
     assert len(doc.flat()) == 5
 
@@ -105,10 +128,9 @@ def test_strip_code_fence_idempotent():
 
 
 def test_body_keeps_indentation_and_blank_lines():
-    text = (
-        load("valid_unit_lesson.txt")
-        .replace("Linux 的每个文件都有三类主体：所有者（owner）、所属组（group）、其他人（other）。",
-                 "    缩进一行\n\n    缩进两行")
+    text = load("valid_unit_lesson.txt").replace(
+        "Linux 的每个文件都有三类主体：所有者（owner）、所属组（group）、其他人（other）。",
+        "    缩进一行\n\n    缩进两行",
     )
     doc = parse_unit_lesson(text)
     body = doc.components[0].body
@@ -127,7 +149,9 @@ def test_body_backslash_escape_restores_text():
 
 
 def test_unknown_field_is_ignored():
-    text = load("valid_unit_plan.txt").replace("UNIT_COUNT: 3", "UNIT_COUNT: 3\nEXTRA_FIELD: whatever")
+    text = load("valid_unit_plan.txt").replace(
+        "UNIT_COUNT: 3", "UNIT_COUNT: 3\nEXTRA_FIELD: whatever"
+    )
     doc = parse_unit_plan(text)
     assert len(doc.units) == 3
 
@@ -141,7 +165,9 @@ def test_bare_field_missing_colon_fails_with_line():
 
 
 def test_fullwidth_colon_fails_with_line():
-    text = load("valid_skill_tree.txt").replace("JOB_TITLE: Linux 运维实习生", "JOB_TITLE：Linux 运维实习生")
+    text = load("valid_skill_tree.txt").replace(
+        "JOB_TITLE: Linux 运维实习生", "JOB_TITLE：Linux 运维实习生"
+    )
     with pytest.raises(ParseError) as ei:
         parse_skill_tree(text)
     assert ei.value.line == 3
@@ -150,6 +176,7 @@ def test_fullwidth_colon_fails_with_line():
 # --------------------------------------------------------------------------
 # 畸形文档：必须报错且带行号
 # --------------------------------------------------------------------------
+
 
 def test_missing_end_doc_fails():
     text = load("valid_skill_tree.txt").rsplit("END_DOC", 1)[0]
@@ -161,7 +188,8 @@ def test_missing_end_doc_fails():
 
 def test_unclosed_node_fails_with_start_line():
     text = load("valid_skill_tree.txt").replace(
-        "PREREQUISITES: sk_permissions\nEND_NODE", "PREREQUISITES: sk_permissions")
+        "PREREQUISITES: sk_permissions\nEND_NODE", "PREREQUISITES: sk_permissions"
+    )
     with pytest.raises(ParseError) as ei:
         parse_skill_tree(text)
     assert "END_NODE" in str(ei.value)
@@ -247,7 +275,9 @@ def test_unit_count_mismatch_reports_u2():
 
 
 def test_invalid_component_type_reports_l2():
-    text = load("valid_unit_lesson.txt").replace("COMPONENT: example", "COMPONENT: video")
+    text = load("valid_unit_lesson.txt").replace(
+        "COMPONENT: example", "COMPONENT: video"
+    )
     with pytest.raises(ParseError) as ei:
         parse_unit_lesson(text)
     assert "[L2]" in str(ei.value)

@@ -175,6 +175,7 @@ END_DOC"""
 # 三段任务提示：用户传入的文本 + 提示词拼成一个完整字符串
 # --------------------------------------------------------------------------
 
+
 def skill_tree_prompt(job_title: str, job_description: str) -> str:
     """岗位 → 技能树（DOC: SKILL_TREE）的完整提示词。
 
@@ -213,8 +214,9 @@ END_DOC
 """
 
 
-def unit_plan_prompt(skill_id: str, skill_name: str, skill_description: str,
-                     job_description: str) -> str:
+def unit_plan_prompt(
+    skill_id: str, skill_name: str, skill_description: str, job_description: str
+) -> str:
     """技能 → 单元目录（DOC: UNIT_PLAN）的完整提示词。
 
     Args:
@@ -249,8 +251,13 @@ UNIT_COUNT 必须等于 UNIT 块个数。
 """
 
 
-def unit_lesson_prompt(skill_name: str, unit_title: str, objectives: list[str],
-                       scope: list[str], estimated_minutes: int) -> str:
+def unit_lesson_prompt(
+    skill_name: str,
+    unit_title: str,
+    objectives: list[str],
+    scope: list[str],
+    estimated_minutes: int,
+) -> str:
     """单元 → 学习流水线文档（DOC: UNIT_LESSON）的完整提示词。
 
     Args:

@@ -18,6 +18,7 @@ r"""手动联调脚本（B）：验证三个 generate_* 是否真的调用 DeepS
 「调用成功 → 收到 AI 原文 → 解析器报 TODO → 重试 1 次 → 抛 AIGenerationError」，
 这是预期现象；等解析器写好，同样的脚本就能看到完整的 Pydantic 返回值。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -38,9 +39,15 @@ JOB_TITLE = "Linux 运维实习生"
 JOB_DESC = "负责服务器日常巡检与故障排查，熟悉 Linux 文件权限，了解 SSH 远程登录与配置"
 
 SAMPLE_UNIT = UnitPlanItem(
-    unit_id="unit_01", title="用户、组与权限模型", order=1,
-    learning_objectives=["区分文件所有者、所属组和其他用户", "解释读、写、执行三类权限"],
-    scope=["owner", "group", "other", "rwx"], estimated_minutes=20,
+    unit_id="unit_01",
+    title="用户、组与权限模型",
+    order=1,
+    learning_objectives=[
+        "区分文件所有者、所属组和其他用户",
+        "解释读、写、执行三类权限",
+    ],
+    scope=["owner", "group", "other", "rwx"],
+    estimated_minutes=20,
 )
 
 
@@ -61,27 +68,37 @@ def _sep(title: str) -> None:
 _call_no = 0
 
 
-async def spy_call_llm(prompt: str, *, max_tokens: int, temperature: float = 0.3,
-                       timeout_s: int | None = None):
+async def spy_call_llm(
+    prompt: str,
+    *,
+    max_tokens: int,
+    temperature: float = 0.3,
+    timeout_s: int | None = None,
+):
     """与服务里同签名的代理：先打印“发给 DeepSeek 的提示词”，再真正发请求并打印回复。"""
     global _call_no
     _call_no += 1
     no = _call_no
 
-    _sep(f"[第 {no} 次请求 DeepSeek] 即将发送提示词（{len(prompt)} 字符，max_tokens={max_tokens}，temperature={temperature}）")
+    _sep(
+        f"[第 {no} 次请求 DeepSeek] 即将发送提示词（{len(prompt)} 字符，max_tokens={max_tokens}，temperature={temperature}）"
+    )
     print(prompt)
 
     print(f"\n[第 {no} 次请求 DeepSeek] 已发出，等待回复 …")
     started = time.time()
     try:
-        result = await real_call_llm(prompt, max_tokens=max_tokens,
-                                     temperature=temperature, timeout_s=timeout_s)
+        result = await real_call_llm(
+            prompt, max_tokens=max_tokens, temperature=temperature, timeout_s=timeout_s
+        )
     except AIGenerationError as e:
         print(f"[第 {no} 次请求 DeepSeek] 调用失败：{e}")
         raise
     elapsed = int((time.time() - started) * 1000)
-    print(f"[第 {no} 次请求 DeepSeek] 收到回复：model={result.model} finish_reason={result.finish_reason} "
-          f"耗时={elapsed}ms 正文={len(result.text)} 字符")
+    print(
+        f"[第 {no} 次请求 DeepSeek] 收到回复：model={result.model} finish_reason={result.finish_reason} "
+        f"耗时={elapsed}ms 正文={len(result.text)} 字符"
+    )
     print(f"---------- 第 {no} 次 AI 回答原文（开始） ----------")
     print(result.text)
     print(f"---------- 第 {no} 次 AI 回答原文（结束） ----------")
@@ -112,9 +129,13 @@ async def main() -> None:
     print(f"LLM_BASE_URL = {settings.llm_base_url}")
     print(f"LLM_MODEL    = {settings.llm_model}")
     print(f"LLM_API_KEY  = {_mask(settings.llm_api_key)}")
-    print(f"LLM_TIMEOUT  = {settings.llm_timeout}s，LLM_MAX_ATTEMPTS = {settings.llm_max_attempts}")
+    print(
+        f"LLM_TIMEOUT  = {settings.llm_timeout}s，LLM_MAX_ATTEMPTS = {settings.llm_max_attempts}"
+    )
     if settings.ai_mode != "real":
-        print("\n注意：AI_MODE 不是 real，generate_* 会直接返回 fake.py 的预置数据，不会调用 DeepSeek。")
+        print(
+            "\n注意：AI_MODE 不是 real，generate_* 会直接返回 fake.py 的预置数据，不会调用 DeepSeek。"
+        )
         print("      请检查 backend/.env，把 AI_MODE 改成 real 并填好 LLM_API_KEY。")
 
     # 关键：把 service 模块里引用的 call_llm 换成带打印的代理
@@ -123,14 +144,23 @@ async def main() -> None:
     jobs = {
         "skill_tree": lambda: run_case(
             "generate_skill_tree",
-            lambda: service.generate_skill_tree(JOB_TITLE, JOB_DESC)),
+            lambda: service.generate_skill_tree(JOB_TITLE, JOB_DESC),
+        ),
         "unit_plan": lambda: run_case(
             "generate_unit_plan",
             lambda: service.generate_unit_plan(
-                "sk_permissions", "Linux 文件权限管理", "理解所有者、所属组、其他人三类权限位并正确修改", JOB_DESC)),
+                "sk_permissions",
+                "Linux 文件权限管理",
+                "理解所有者、所属组、其他人三类权限位并正确修改",
+                JOB_DESC,
+            ),
+        ),
         "unit_lesson": lambda: run_case(
             "generate_unit_lesson",
-            lambda: service.generate_unit_lesson("sk_permissions", SAMPLE_UNIT, "Linux 文件权限管理")),
+            lambda: service.generate_unit_lesson(
+                "sk_permissions", SAMPLE_UNIT, "Linux 文件权限管理"
+            ),
+        ),
     }
     for key, job in jobs.items():
         if picked in ("all", key):

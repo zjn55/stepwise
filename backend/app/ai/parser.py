@@ -8,6 +8,7 @@ normalize 换行 → 逐行扫描 → 显式状态机（TOP / COMPONENT / QUESTI
 失败一律抛 ParseError（AIGenerationError 的子类），错误信息带行号；
 service._generate 捕获 AIGenerationError 后把 errors 拼进重试提示词。
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -16,8 +17,15 @@ import re
 from typing import Literal
 
 from .models import (
-    AIGenerationError, Component, Option, Question, SkillNode, SkillTreeDoc,
-    UnitLessonDoc, UnitPlanDoc, UnitPlanItem,
+    AIGenerationError,
+    Component,
+    Option,
+    Question,
+    SkillNode,
+    SkillTreeDoc,
+    UnitLessonDoc,
+    UnitPlanDoc,
+    UnitPlanItem,
 )
 
 log = logging.getLogger("ai.parser")
@@ -49,6 +57,7 @@ class ParseError(AIGenerationError):
 # --------------------------------------------------------------------------
 # 行级工具
 # --------------------------------------------------------------------------
+
 
 def _split_lines(text: str) -> list[tuple[int, str]]:
     """换行归一（\\r\\n / \\r → \\n）并按 1 起始编号。"""
@@ -99,7 +108,8 @@ def _field(s: str, lineno: int) -> tuple[str, str]:
     m = _FIELD_RE.match(s)
     if not m:
         raise ParseError(
-            f"无法识别的行（字段必须写成半角冒号的 KEY: value）：{s[:40]}", lineno)
+            f"无法识别的行（字段必须写成半角冒号的 KEY: value）：{s[:40]}", lineno
+        )
     return m.group(1), (m.group(2) or "").strip()
 
 
@@ -131,6 +141,7 @@ def _eof_line(lines: list[tuple[int, str]]) -> int | None:
 # 入口：自动判类型
 # --------------------------------------------------------------------------
 
+
 def detect_doc_type(text: str) -> DocType:
     """读第一条非空行 `DOC: <TYPE>`，返回文档类型。"""
     for lineno, raw in _split_lines(strip_code_fence(text)):
@@ -142,13 +153,15 @@ def detect_doc_type(text: str) -> DocType:
             return ma  # type: ignore[return-value]
         raise ParseError(
             f"第一条非空行必须是 DOC: SKILL_TREE / UNIT_PLAN / UNIT_LESSON，实际为「{s[:30]}」",
-            lineno)
+            lineno,
+        )
     raise ParseError("文档为空，缺少 DOC 头", None)
 
 
 # --------------------------------------------------------------------------
 # 文档一：SKILL_TREE
 # --------------------------------------------------------------------------
+
 
 def parse_skill_tree(text: str) -> SkillTreeDoc:
     """解析 SKILL_TREE 文档；只做词法/结构，业务规则交给 validate_skill_tree。"""
@@ -219,18 +232,31 @@ def parse_skill_tree(text: str) -> SkillTreeDoc:
             top.append(sk)
 
     if not tree_id:
-        digest = hashlib.sha1(f"{job_title}\n{job_summary}".encode("utf-8")).hexdigest()[:8]
+        digest = hashlib.sha1(
+            f"{job_title}\n{job_summary}".encode("utf-8")
+        ).hexdigest()[:8]
         tree_id = f"tree_{digest}"
     return SkillTreeDoc(tree_id=tree_id, nodes=top)
 
 
-def _parse_node(lines: list[tuple[int, str]], pos: int, start_line: int,
-                kind_arg: str) -> tuple[SkillNode, int]:
+def _parse_node(
+    lines: list[tuple[int, str]], pos: int, start_line: int, kind_arg: str
+) -> tuple[SkillNode, int]:
     kind = kind_arg.strip().upper()
     if kind not in ("CATEGORY", "SKILL"):
-        raise ParseError(f"NODE 类型只允许 CATEGORY / SKILL，实际为「{kind_arg}」", start_line)
+        raise ParseError(
+            f"NODE 类型只允许 CATEGORY / SKILL，实际为「{kind_arg}」", start_line
+        )
     fields: dict[str, tuple[str, int]] = {}
-    keys = {"ID", "NAME", "PARENT", "DESCRIPTION", "RELEVANCE", "PRIORITY", "PREREQUISITES"}
+    keys = {
+        "ID",
+        "NAME",
+        "PARENT",
+        "DESCRIPTION",
+        "RELEVANCE",
+        "PRIORITY",
+        "PREREQUISITES",
+    }
     while True:
         if pos >= len(lines):
             raise ParseError(f"NODE({kind}) 块未闭合，缺少 END_NODE", start_line)
@@ -243,8 +269,10 @@ def _parse_node(lines: list[tuple[int, str]], pos: int, start_line: int,
         if mk == "END_NODE":
             break
         if mk is not None:
-            raise ParseError(f"NODE({kind}) 块未闭合，缺少 END_NODE（第 {lineno} 行遇到「{s[:24]}」）",
-                             start_line)
+            raise ParseError(
+                f"NODE({kind}) 块未闭合，缺少 END_NODE（第 {lineno} 行遇到「{s[:24]}」）",
+                start_line,
+            )
         key, val = _field(s, lineno)
         if key in keys:
             fields[key] = (val, lineno)
@@ -270,10 +298,13 @@ def _parse_node(lines: list[tuple[int, str]], pos: int, start_line: int,
     prereqs = [] if prereqs_raw in ("", "-") else _split_list(prereqs_raw)
 
     if kind == "CATEGORY":
-        return SkillNode(id=node_id, kind="category", name=name, description="",
-                         parent_id=parent_id), pos
+        return SkillNode(
+            id=node_id, kind="category", name=name, description="", parent_id=parent_id
+        ), pos
     return SkillNode(
-        id=node_id, kind="skill", name=name,
+        id=node_id,
+        kind="skill",
+        name=name,
         description=fields.get("DESCRIPTION", ("", start_line))[0],
         parent_id=parent_id,
         prerequisites=prereqs,
@@ -285,6 +316,7 @@ def _parse_node(lines: list[tuple[int, str]], pos: int, start_line: int,
 # --------------------------------------------------------------------------
 # 文档二：UNIT_PLAN
 # --------------------------------------------------------------------------
+
 
 def parse_unit_plan(text: str) -> UnitPlanDoc:
     """解析 UNIT_PLAN 文档；UNIT_COUNT 与实际块数不一致属结构错误（U2），在此报出。"""
@@ -350,12 +382,15 @@ def parse_unit_plan(text: str) -> UnitPlanDoc:
         raise ParseError("缺少必填字段 UNIT_COUNT", doc_line)
     if unit_count != len(units):
         raise ParseError(
-            f"[U2] UNIT_COUNT={unit_count} 与实际 UNIT 块数 {len(units)} 不一致", unit_count_line)
+            f"[U2] UNIT_COUNT={unit_count} 与实际 UNIT 块数 {len(units)} 不一致",
+            unit_count_line,
+        )
     return UnitPlanDoc(skill_id=skill_id, skill_name=skill_name, units=units)
 
 
-def _parse_unit(lines: list[tuple[int, str]], pos: int, start_line: int,
-                unit_id: str) -> tuple[UnitPlanItem, int]:
+def _parse_unit(
+    lines: list[tuple[int, str]], pos: int, start_line: int, unit_id: str
+) -> tuple[UnitPlanItem, int]:
     title = ""
     order: int | None = None
     minutes: int | None = None
@@ -375,7 +410,8 @@ def _parse_unit(lines: list[tuple[int, str]], pos: int, start_line: int,
         if mk is not None:
             raise ParseError(
                 f"UNIT({unit_id}) 块未闭合，缺少 END_UNIT（第 {lineno} 行遇到「{s[:24]}」）",
-                start_line)
+                start_line,
+            )
         key, val = _field(s, lineno)
         if key == "TITLE":
             title = val
@@ -400,8 +436,11 @@ def _parse_unit(lines: list[tuple[int, str]], pos: int, start_line: int,
     if minutes is None:
         raise ParseError(f"UNIT({unit_id}) 缺少必填字段 ESTIMATED_MINUTES", start_line)
     return UnitPlanItem(
-        unit_id=unit_id, title=title, order=order,
-        learning_objectives=objectives, scope=_split_list(scope_raw),
+        unit_id=unit_id,
+        title=title,
+        order=order,
+        learning_objectives=objectives,
+        scope=_split_list(scope_raw),
         estimated_minutes=minutes,
     ), pos
 
@@ -409,6 +448,7 @@ def _parse_unit(lines: list[tuple[int, str]], pos: int, start_line: int,
 # --------------------------------------------------------------------------
 # 文档三：UNIT_LESSON
 # --------------------------------------------------------------------------
+
 
 def parse_unit_lesson(text: str) -> UnitLessonDoc:
     """解析 UNIT_LESSON 文档；只做词法/结构，业务规则交给 validate_unit_lesson。"""
@@ -470,19 +510,23 @@ def parse_unit_lesson(text: str) -> UnitLessonDoc:
         raise ParseError("缺少必填字段 UNIT_ID", doc_line)
     if not unit_title:
         raise ParseError("缺少必填字段 TITLE", doc_line)
-    return UnitLessonDoc(skill_id=skill_id, unit_id=unit_id,
-                         unit_title=unit_title, components=comps)
+    return UnitLessonDoc(
+        skill_id=skill_id, unit_id=unit_id, unit_title=unit_title, components=comps
+    )
 
 
-def _parse_component(lines: list[tuple[int, str]], pos: int, start_line: int,
-                     type_arg: str) -> tuple[Component, int]:
+def _parse_component(
+    lines: list[tuple[int, str]], pos: int, start_line: int, type_arg: str
+) -> tuple[Component, int]:
     """COMPONENT 块状态机：COMPONENT（字段）→ BODY（原样正文）/ QUESTION（题目）。"""
     ctype = type_arg.strip().lower()
     if ctype not in ("lesson", "example", "quiz"):
         raise ParseError(
-            f"[L2] COMPONENT 类型只允许 lesson / example / quiz，实际为「{type_arg}」", start_line)
+            f"[L2] COMPONENT 类型只允许 lesson / example / quiz，实际为「{type_arg}」",
+            start_line,
+        )
 
-    state = "COMPONENT"   # COMPONENT | BODY | QUESTION
+    state = "COMPONENT"  # COMPONENT | BODY | QUESTION
     comp_id = ""
     title = ""
     body = ""
@@ -518,10 +562,12 @@ def _parse_component(lines: list[tuple[int, str]], pos: int, start_line: int,
                     # 在 BODY 内遇到外层结束标记：说明漏写了 END_BODY，定位到 BODY 起始行
                     raise ParseError(
                         f"BODY 块未闭合，缺少 END_BODY（第 {lineno} 行遇到「{s[:24]}」）",
-                        body_start)
+                        body_start,
+                    )
                 raise ParseError(
                     f"BODY 内出现未转义的保留标记「{s[:24]}」（正文中确需出现请在该行行首加 \\）",
-                    lineno)
+                    lineno,
+                )
             body_lines.append(raw)
             continue
 
@@ -532,21 +578,32 @@ def _parse_component(lines: list[tuple[int, str]], pos: int, start_line: int,
         # ---------- 状态：QUESTION ----------
         if state == "QUESTION":
             if mk == "END_QUESTION":
-                questions.append(_build_question(q_id, q_fields, q_options, q_accepts, q_start))
+                questions.append(
+                    _build_question(q_id, q_fields, q_options, q_accepts, q_start)
+                )
                 q_fields, q_options, q_accepts = {}, [], []
                 state = "COMPONENT"
                 continue
             if mk is not None:
                 raise ParseError(
                     f"QUESTION({q_id}) 块未闭合，缺少 END_QUESTION（第 {lineno} 行遇到「{s[:24]}」）",
-                    q_start)
+                    q_start,
+                )
             key, val = _field(s, lineno)
             if key == "OPTION":
                 q_options.append((val, lineno))
             elif key == "ACCEPT":
                 q_accepts.append((val, lineno))
-            elif key in ("TYPE", "DIFFICULTY", "PROMPT", "ANSWER", "BLANK_COUNT",
-                         "CASE_SENSITIVE", "EXPLANATION", "KNOWLEDGE"):
+            elif key in (
+                "TYPE",
+                "DIFFICULTY",
+                "PROMPT",
+                "ANSWER",
+                "BLANK_COUNT",
+                "CASE_SENSITIVE",
+                "EXPLANATION",
+                "KNOWLEDGE",
+            ):
                 q_fields[key] = (val, lineno)
             else:
                 log.warning("第 %d 行：未知字段 %s，已忽略", lineno, key)
@@ -557,14 +614,20 @@ def _parse_component(lines: list[tuple[int, str]], pos: int, start_line: int,
             if not comp_id:
                 raise ParseError(f"COMPONENT({ctype}) 缺少必填字段 ID", start_line)
             return Component(
-                component_id=comp_id, type=ctype, title=title,  # type: ignore[arg-type]
+                component_id=comp_id,
+                type=ctype,
+                title=title,  # type: ignore[arg-type]
                 body="" if ctype == "quiz" else body,
-                pass_score=pass_score, allow_retry=allow_retry, required=True,
+                pass_score=pass_score,
+                allow_retry=allow_retry,
+                required=True,
                 questions=questions if ctype == "quiz" else [],
             ), pos
         if mk == "QUESTION":
             if ctype != "quiz":
-                raise ParseError(f"只有 quiz 组件内可以出现 QUESTION 块（当前为 {ctype}）", lineno)
+                raise ParseError(
+                    f"只有 quiz 组件内可以出现 QUESTION 块（当前为 {ctype}）", lineno
+                )
             state = "QUESTION"
             q_id = ma
             q_start = lineno
@@ -580,7 +643,9 @@ def _parse_component(lines: list[tuple[int, str]], pos: int, start_line: int,
         if mk is not None:
             raise ParseError(
                 f"COMPONENT({ctype or comp_id}) 块未闭合，缺少 END_COMPONENT"
-                f"（第 {lineno} 行遇到「{s[:24]}」）", start_line)
+                f"（第 {lineno} 行遇到「{s[:24]}」）",
+                start_line,
+            )
         key, val = _field(s, lineno)
         if key == "ID":
             comp_id = val
@@ -598,13 +663,18 @@ def _parse_component(lines: list[tuple[int, str]], pos: int, start_line: int,
         raise ParseError("BODY 块未闭合，缺少 END_BODY", body_start)
     if state == "QUESTION":
         raise ParseError(f"QUESTION({q_id}) 块未闭合，缺少 END_QUESTION", q_start)
-    raise ParseError(f"COMPONENT({ctype or comp_id}) 块未闭合，缺少 END_COMPONENT", start_line)
+    raise ParseError(
+        f"COMPONENT({ctype or comp_id}) 块未闭合，缺少 END_COMPONENT", start_line
+    )
 
 
-def _build_question(qid: str, fields: dict[str, tuple[str, int]],
-                    options_raw: list[tuple[str, int]],
-                    accepts_raw: list[tuple[str, int]],
-                    start_line: int) -> Question:
+def _build_question(
+    qid: str,
+    fields: dict[str, tuple[str, int]],
+    options_raw: list[tuple[str, int]],
+    accepts_raw: list[tuple[str, int]],
+    start_line: int,
+) -> Question:
     if not qid:
         raise ParseError("QUESTION 缺少题目 id", start_line)
 
@@ -613,7 +683,9 @@ def _build_question(qid: str, fields: dict[str, tuple[str, int]],
     if qtype not in ("single_choice", "multiple_choice", "fill_blank"):
         raise ParseError(
             f"QUESTION({qid}) 的 TYPE 只允许 single_choice / multiple_choice / fill_blank，"
-            f"实际为「{qtype}」", type_line)
+            f"实际为「{qtype}」",
+            type_line,
+        )
 
     prompt, prompt_line = fields.get("PROMPT", ("", start_line))
     if not prompt.strip():
@@ -625,12 +697,15 @@ def _build_question(qid: str, fields: dict[str, tuple[str, int]],
     if difficulty not in ("easy", "medium", "hard"):
         raise ParseError(
             f"QUESTION({qid}) 的 DIFFICULTY 只允许 easy / medium / hard，实际为「{difficulty}」",
-            diff_line)
+            diff_line,
+        )
 
     options: list[Option] = []
     for raw_opt, opt_line in options_raw:
         if "|" not in raw_opt:
-            raise ParseError(f"OPTION 格式应为「A | 选项文本」，实际为「{raw_opt}」", opt_line)
+            raise ParseError(
+                f"OPTION 格式应为「A | 选项文本」，实际为「{raw_opt}」", opt_line
+            )
         oid, otext = raw_opt.split("|", 1)
         oid, otext = oid.strip(), otext.strip()
         if not oid or not otext:
@@ -660,17 +735,24 @@ def _build_question(qid: str, fields: dict[str, tuple[str, int]],
     knowledge = _split_list(fields.get("KNOWLEDGE", ("", start_line))[0])
 
     return Question(
-        question_id=qid, type=qtype,  # type: ignore[arg-type]
+        question_id=qid,
+        type=qtype,  # type: ignore[arg-type]
         difficulty=difficulty,  # type: ignore[arg-type]
-        prompt=prompt, options=options, blank_count=blank_count,
-        answer=answer, accepted_answers=accepted, case_sensitive=case_sensitive,
-        explanation=explanation, knowledge_points=knowledge,
+        prompt=prompt,
+        options=options,
+        blank_count=blank_count,
+        answer=answer,
+        accepted_answers=accepted,
+        case_sensitive=case_sensitive,
+        explanation=explanation,
+        knowledge_points=knowledge,
     )
 
 
 # --------------------------------------------------------------------------
 # 围栏清理（service 在 parse 前也会调用；parse_* 内部再调一次保证幂等）
 # --------------------------------------------------------------------------
+
 
 def strip_code_fence(text: str) -> str:
     """去掉模型可能自带的 ``` 围栏。幂等。"""

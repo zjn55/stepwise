@@ -5,7 +5,13 @@ import pytest
 
 from app.ai import service
 from app.ai.client import LLMResult
-from app.ai.models import AIGenerationError, SkillTreeDoc, UnitLessonDoc, UnitPlanDoc, UnitPlanItem
+from app.ai.models import (
+    AIGenerationError,
+    SkillTreeDoc,
+    UnitLessonDoc,
+    UnitPlanDoc,
+    UnitPlanItem,
+)
 from app.config import settings
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
@@ -19,10 +25,14 @@ def fake_llm(monkeypatch, replies):
     """按顺序返回预设 (text, finish_reason)；每次调用的提示词记录在 calls 里。"""
     calls: list[str] = []
 
-    async def _fake(prompt: str, *, max_tokens: int, temperature: float = 0.3, timeout_s=None):
+    async def _fake(
+        prompt: str, *, max_tokens: int, temperature: float = 0.3, timeout_s=None
+    ):
         calls.append(prompt)
         text, finish = replies[min(len(calls) - 1, len(replies) - 1)]
-        return LLMResult(text=text, finish_reason=finish, latency_ms=1, model="fake-model")
+        return LLMResult(
+            text=text, finish_reason=finish, latency_ms=1, model="fake-model"
+        )
 
     monkeypatch.setattr(service, "call_llm", _fake)
     return calls
@@ -34,17 +44,26 @@ def real_mode(monkeypatch):
 
 
 def unit_fixture() -> UnitPlanItem:
-    return UnitPlanItem(unit_id="unit_01", title="用户、组与权限模型", order=1,
-                        learning_objectives=["目标"], scope=["owner"], estimated_minutes=20)
+    return UnitPlanItem(
+        unit_id="unit_01",
+        title="用户、组与权限模型",
+        order=1,
+        learning_objectives=["目标"],
+        scope=["owner"],
+        estimated_minutes=20,
+    )
 
 
 # --------------------------------------------------------------------------
 # 正常路径：一段合规文本 → 返回 Pydantic 对象（且只调用一次模型）
 # --------------------------------------------------------------------------
 
+
 def test_skill_tree_real_mode_success(monkeypatch, real_mode):
     calls = fake_llm(monkeypatch, [(load("valid_skill_tree.txt"), "stop")])
-    doc = asyncio.run(service.generate_skill_tree("Linux 运维实习生", "负责服务器日常巡检"))
+    doc = asyncio.run(
+        service.generate_skill_tree("Linux 运维实习生", "负责服务器日常巡检")
+    )
     assert isinstance(doc, SkillTreeDoc)
     assert len(doc.flat()) == 5
     assert len(calls) == 1
@@ -52,8 +71,11 @@ def test_skill_tree_real_mode_success(monkeypatch, real_mode):
 
 def test_unit_plan_real_mode_success(monkeypatch, real_mode):
     fake_llm(monkeypatch, [(load("valid_unit_plan.txt"), "stop")])
-    doc = asyncio.run(service.generate_unit_plan(
-        "sk_permissions", "Linux 文件权限管理", "说明", "JD 原文"))
+    doc = asyncio.run(
+        service.generate_unit_plan(
+            "sk_permissions", "Linux 文件权限管理", "说明", "JD 原文"
+        )
+    )
     assert isinstance(doc, UnitPlanDoc)
     assert doc.skill_id == "sk_permissions"
     assert len(doc.units) == 3
@@ -61,8 +83,11 @@ def test_unit_plan_real_mode_success(monkeypatch, real_mode):
 
 def test_unit_lesson_real_mode_success(monkeypatch, real_mode):
     fake_llm(monkeypatch, [(load("valid_unit_lesson.txt"), "stop")])
-    doc = asyncio.run(service.generate_unit_lesson(
-        "sk_permissions", unit_fixture(), "Linux 文件权限管理"))
+    doc = asyncio.run(
+        service.generate_unit_lesson(
+            "sk_permissions", unit_fixture(), "Linux 文件权限管理"
+        )
+    )
     assert isinstance(doc, UnitLessonDoc)
     assert [c.type for c in doc.components] == ["lesson", "example", "quiz"]
 
@@ -71,8 +96,12 @@ def test_unit_lesson_real_mode_success(monkeypatch, real_mode):
 # 重试链：解析失败 / 校验失败 / 截断 → 带上原因重试 1 次
 # --------------------------------------------------------------------------
 
+
 def test_parse_failure_then_success(monkeypatch, real_mode):
-    calls = fake_llm(monkeypatch, [("我拒绝输出协议", "stop"), (load("valid_skill_tree.txt"), "stop")])
+    calls = fake_llm(
+        monkeypatch,
+        [("我拒绝输出协议", "stop"), (load("valid_skill_tree.txt"), "stop")],
+    )
     doc = asyncio.run(service.generate_skill_tree("t", "jd"))
     assert isinstance(doc, SkillTreeDoc)
     assert len(calls) == 2
@@ -80,18 +109,31 @@ def test_parse_failure_then_success(monkeypatch, real_mode):
 
 
 def test_validation_failure_then_success(monkeypatch, real_mode):
-    bad = load("valid_unit_plan.txt").replace("SKILL_ID: sk_permissions", "SKILL_ID: sk_wrong")
-    calls = fake_llm(monkeypatch, [(bad, "stop"), (load("valid_unit_plan.txt"), "stop")])
-    doc = asyncio.run(service.generate_unit_plan("sk_permissions", "权限", "说明", "JD"))
+    bad = load("valid_unit_plan.txt").replace(
+        "SKILL_ID: sk_permissions", "SKILL_ID: sk_wrong"
+    )
+    calls = fake_llm(
+        monkeypatch, [(bad, "stop"), (load("valid_unit_plan.txt"), "stop")]
+    )
+    doc = asyncio.run(
+        service.generate_unit_plan("sk_permissions", "权限", "说明", "JD")
+    )
     assert isinstance(doc, UnitPlanDoc)
     assert len(calls) == 2
     assert "[U1]" in calls[1]  # 第二次提示词里带上了上一次的规则错误
 
 
 def test_truncation_then_success(monkeypatch, real_mode):
-    calls = fake_llm(monkeypatch, [(load("valid_unit_plan.txt"), "length"),
-                                   (load("valid_unit_plan.txt"), "stop")])
-    doc = asyncio.run(service.generate_unit_plan("sk_permissions", "权限", "说明", "JD"))
+    calls = fake_llm(
+        monkeypatch,
+        [
+            (load("valid_unit_plan.txt"), "length"),
+            (load("valid_unit_plan.txt"), "stop"),
+        ],
+    )
+    doc = asyncio.run(
+        service.generate_unit_plan("sk_permissions", "权限", "说明", "JD")
+    )
     assert isinstance(doc, UnitPlanDoc)
     assert len(calls) == 2
     assert "输出被截断" in calls[1]
@@ -101,15 +143,17 @@ def test_twice_fail_raises_ai_generation_error(monkeypatch, real_mode):
     calls = fake_llm(monkeypatch, [("完全不合规", "stop")])
     with pytest.raises(AIGenerationError) as ei:
         asyncio.run(service.generate_skill_tree("t", "jd"))
-    assert len(calls) == 2           # 只重试 1 次
-    assert ei.value.errors           # 带错误列表，供 C 透传到 422 details
+    assert len(calls) == 2  # 只重试 1 次
+    assert ei.value.errors  # 带错误列表，供 C 透传到 422 details
 
 
 def test_validation_errors_surface_in_exception(monkeypatch, real_mode):
     bad = load("valid_unit_lesson.txt").replace("ANSWER: B", "ANSWER: Z")
     fake_llm(monkeypatch, [(bad, "stop")])
     with pytest.raises(AIGenerationError) as ei:
-        asyncio.run(service.generate_unit_lesson("sk_permissions", unit_fixture(), "权限"))
+        asyncio.run(
+            service.generate_unit_lesson("sk_permissions", unit_fixture(), "权限")
+        )
     assert any("[L7]" in e for e in ei.value.errors)
 
 
@@ -124,6 +168,7 @@ def test_code_fence_wrapped_reply_is_accepted(monkeypatch, real_mode):
 # --------------------------------------------------------------------------
 # fake 模式：不调模型，直接返回预置数据
 # --------------------------------------------------------------------------
+
 
 def test_fake_mode_does_not_call_llm(monkeypatch):
     monkeypatch.setattr(settings, "ai_mode", "fake")
