@@ -1,0 +1,32 @@
+DOC: UNIT_PLAN
+VERSION: 1
+SKILL_ID: sk_permissions
+SKILL_NAME: Linux 文件权限管理
+UNIT_COUNT: 3
+UNIT: unit_01
+TITLE: 用户、组与权限模型
+ORDER: 1
+ESTIMATED_MINUTES: 20
+OBJECTIVE: 区分文件所有者、所属组和其他用户
+OBJECTIVE: 解释读、写、执行三类权限位
+SCOPE: owner, group, other, rwx
+PASS_RULE: 正确完成至少 80% 的单元测试
+END_UNIT
+UNIT: unit_02
+TITLE: 查看与修改权限
+ORDER: 2
+ESTIMATED_MINUTES: 25
+OBJECTIVE: 读懂 ls -l 输出的权限串
+OBJECTIVE: 根据目标选择 chmod 的符号模式或数字模式
+SCOPE: ls -l, chmod, 符号模式, 数字模式
+PASS_RULE: 正确完成至少 80% 的单元测试
+END_UNIT
+UNIT: unit_03
+TITLE: 权限场景排错
+ORDER: 3
+ESTIMATED_MINUTES: 20
+OBJECTIVE: 根据报错定位是权限还是属主问题
+SCOPE: umask, chown, 常见 Permission denied
+PASS_RULE: 正确完成至少 80% 的单元测试
+END_UNIT
+END_DOC
