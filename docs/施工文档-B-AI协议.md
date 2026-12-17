@@ -45,6 +45,13 @@ async def generate_unit_lesson(skill_id: str, unit: UnitPlanItem, skill_name: st
 
 失败统一抛 `AIGenerationError(message: str, errors: list[str] | None = None)`（见 `app/ai/models.py`），由 C 的异常处理器转成 `422 AI_FORMAT_INVALID`（`details.errors` 就是这里的 `errors`）。**不要自己定义异常类型，也不要返回 HTTP 状态码。**
 
+> **接口红线（B 不许改，要改先走 `docs/模块交接与接口定义.md` 第 8 节的改契约流程并在 PR 里通知 C）**
+> 1. 上面三个 `generate_*` 的**函数名、参数顺序与类型、返回类型不许改**——C 的 `api/` 已经按这个签名调用。
+> 2. 参数**只增不改**：确实要加新参数，只能加在末尾并带默认值，否则 C 的调用直接报错。
+> 3. `models.py` 的**字段名不许改名、不许删字段**，只能加字段；加完要同步告诉 C 和 A（`schemas.py` 与 `types.ts` 都要跟）。
+> 4. `parser.py` / `validators.py` / `prompts.py` 里现有函数的**名字与参数也不许改**——`service.py` 的 `_generate` 按它们调用（`service.py` 本身尽量不动，动要先问 C）。
+> 5. 异常**只抛 `AIGenerationError`**，不新增异常类型、不返回状态码。
+
 **一句话原则**：模型输出永远不可信，你的价值在于"把不可信的文本变成可信的对象，或者明确报错"。
 
 ---
