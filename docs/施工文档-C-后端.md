@@ -120,7 +120,7 @@
 
 ### C10 后端单测
 
-判分、幂等、归属校验、`strip_answers`、恢复不重生成（AI 调用计数为 0）。
+判分、幂等、归属校验、去答案（`services/readers.py` 的 `lesson_out`：quiz 组件不带 `answer`）、恢复不重生成（AI 调用计数为 0）。
 
 - **判据**：`pytest -q` 全绿；AI 层一律 `AI_MODE=fake`（`conftest.py` 已设），不打真模型
 
