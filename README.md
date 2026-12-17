@@ -132,9 +132,12 @@ npm run dev
 
 ## 9. Git 与协作
 
-- 分支：`main`（可部署）+ `feat/frontend-*` / `feat/ai-format-*` / `feat/backend-*` / `fix/*`
-- 流程：从最新 `main` 切分支 → 只改自己负责目录 → 本地自检 → push → PR → 至少一人 review → 合并
-- 合并前必须：`tsc --noEmit`、`eslint`、`ruff check`、`pytest` 全绿，且 `main` 能启动
+分支分三层：`main`（稳定版） ← `dev`（集成分支） ← `feat/*`（每人自己的分支）。
+
+- 分支：`main`（只放稳定版，可部署、可答辩）+ `dev`（集成分支）+ `feat/frontend-*` / `feat/ai-format-*` / `feat/backend-*` / `fix/*`
+- 流程：从最新 `dev` 切自己的分支 → 只改自己负责目录 → 本地自检 → push → PR 合进 `dev` → 至少一人 review → 规则见下
+- **`main` 只接收来自 `dev` 的合并**：`dev` 上验证稳定（测试全绿、能启动、两条流程走得通）后才由仓库所有者从 `dev` 合入 `main`；任何人不得直接向 `main` 提交或推送
+- `dev` 也不直接提交功能代码：一律经 PR/分支合入；PR 合并前必须 `tsc --noEmit`、`eslint`、`ruff check`、`pytest` 全绿，且 `dev` 能启动
 - 整合规则：`frontend/src/api/types.ts` 与 `backend/app/schemas.py` 由 C 维护，改动需 PR 说明
 
 ## 10. 关键文档
