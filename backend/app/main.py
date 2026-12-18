@@ -1,4 +1,5 @@
 """FastAPI 入口。启动时自动建表（第一版不用迁移工具）。"""
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI

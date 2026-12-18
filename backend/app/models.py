@@ -1,13 +1,26 @@
 """六张表。字段与 docs/施工文档.md 5.3 的 DDL 一一对应。"""
+
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Column,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 
 from .db import Base
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (
+        datetime.now(timezone.utc)
+        .isoformat(timespec="microseconds")
+        .replace("+00:00", "Z")
+    )
 
 
 class User(Base):
@@ -22,8 +35,8 @@ class Project(Base):
     user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     job_title = Column(String, nullable=False)
     job_description = Column(Text, nullable=False)
-    skill_tree_raw = Column(Text)        # AI 原始文本，便于复查
-    skill_tree_parsed = Column(Text)     # 解析后的 JSON
+    skill_tree_raw = Column(Text)  # AI 原始文本，便于复查
+    skill_tree_parsed = Column(Text)  # 解析后的 JSON
     status = Column(String, nullable=False, default="planning")  # planning|ready|failed
     created_at = Column(String, nullable=False, default=now)
 
@@ -64,7 +77,9 @@ class UnitProgress(Base):
     id = Column(String, primary_key=True)
     course_id = Column(String, ForeignKey("skill_courses.id"), nullable=False)
     unit_id = Column(String, nullable=False)
-    status = Column(String, nullable=False, default="not_started")  # not_started|in_progress|completed
+    status = Column(
+        String, nullable=False, default="not_started"
+    )  # not_started|in_progress|completed
     current_component_id = Column(String)
     component_states = Column(Text, nullable=False, default="{}")
     best_score = Column(Integer)

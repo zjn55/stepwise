@@ -1,0 +1,80 @@
+name: CI
+on:
+  push:
+    branches: [main, dev, 'feat/**', 'fix/**']
+  pull_request:
+    branches: [dev, main]
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: stepwise_test
+          POSTGRES_PASSWORD: local_test_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d stepwise_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - name: SQLite
+        run: python -m pytest -q
+      - name: PostgreSQL
+        env:
+          STEPWISE_TEST_DATABASE_URL: postgresql://postgres:local_test_only@127.0.0.1:5432/stepwise_test
+        run: python -m pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --replace-registry-host=always
+      - run: npm run typecheck
+      # Playwright specs are a separate suite. The frontend currently has no Vitest files.
+      - run: npm test -- --run --exclude 'e2e/**' --passWithNoTests
+      - run: npm run build
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config -q
+      - run: docker compose up --build -d --wait --wait-timeout 120
+      - name: Check proxy, SPA fallback and persisted demo
+        run: |
+          set -euo pipefail
+          base=http://127.0.0.1:8080
+          curl --retry 8 --retry-connrefused -fsS "$base/healthz" | grep -q '"status":"ok"'
+          docker compose exec -T api python scripts/seed_demo.py
+          docker compose exec -T api python scripts/seed_demo.py
+          curl -fsS -H 'X-User-Id: stepwise-demo' "$base/api/projects" | jq -e 'length == 1 and .[0].skillTree != null'
+          curl -fsS "$base/courses/reload" | grep -q 'id="root"'
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v

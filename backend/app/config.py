@@ -1,4 +1,5 @@
 """全局配置：所有外部依赖都从这里读，代码里不许写死。"""
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,7 +11,7 @@ class Settings(BaseSettings):
 
     # AI：fake = 不调模型，直接返回预置文档（演示兜底 / 前期联调）
     ai_mode: str = "fake"  # fake | real
-    llm_base_url: str = "https://api.deepseek.com/v1"   # DeepSeek（OpenAI 兼容接口）
+    llm_base_url: str = "https://api.deepseek.com/v1"  # DeepSeek（OpenAI 兼容接口）
     llm_api_key: str = ""
     llm_model: str = "deepseek-chat"
     llm_timeout: int = 45

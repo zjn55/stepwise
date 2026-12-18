@@ -1,6 +1,12 @@
 """对外 API 的请求 / 响应模型。字段名与 docs/接口契约.md 第 2 节一一对应（JSON 用 camelCase）。"""
+
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
+
+
+UnitStatus = Literal["not_started", "in_progress", "completed"]
 
 
 class CamelModel(BaseModel):
@@ -8,6 +14,7 @@ class CamelModel(BaseModel):
 
 
 # ---------- 请求 ----------
+
 
 class CreateProjectIn(CamelModel):
     job_title: str = Field(min_length=1, max_length=80)
@@ -21,7 +28,7 @@ class CreateCourseIn(CamelModel):
 class AnswerIn(CamelModel):
     question_id: str
     selected_option_ids: list[str] = Field(default_factory=list)  # 选择题
-    text: str = ""                                                # 填空题
+    text: str = ""  # 填空题
 
 
 class AttemptIn(CamelModel):
@@ -30,9 +37,10 @@ class AttemptIn(CamelModel):
 
 # ---------- 响应 ----------
 
+
 class SkillNodeOut(CamelModel):
     id: str
-    kind: str
+    kind: Literal["category", "skill"]
     name: str
     description: str = ""
     parent_id: str | None = None
@@ -51,7 +59,7 @@ class ProjectOut(CamelModel):
     id: str
     job_title: str
     job_description: str
-    status: str
+    status: Literal["ready"]
     created_at: str
     generated_at: str | None = None
     skill_tree: SkillTreeOut | None = None
@@ -71,7 +79,7 @@ class UnitItemOut(CamelModel):
     learning_objectives: list[str] = Field(default_factory=list)
     scope: list[str] = Field(default_factory=list)
     estimated_minutes: int = 20
-    status: str = "not_started"
+    status: UnitStatus = "not_started"
     best_score: int | None = None
 
 
@@ -81,7 +89,7 @@ class CourseOut(CamelModel):
     skill_id: str
     skill_name: str
     course_version: int
-    status: str
+    status: Literal["ready"]
     created_at: str
     units: list[UnitItemOut] = Field(default_factory=list)
     progress: CourseProgressOut
@@ -94,9 +102,10 @@ class OptionOut(CamelModel):
 
 class QuestionOut(CamelModel):
     """注意：不含 answer / accepted_answers —— 答案永不下发前端。"""
+
     question_id: str
-    type: str
-    difficulty: str
+    type: Literal["single_choice", "multiple_choice", "fill_blank"]
+    difficulty: Literal["easy", "medium", "hard"]
     prompt: str
     options: list[OptionOut] = Field(default_factory=list)
     blank_count: int = 0
@@ -105,10 +114,10 @@ class QuestionOut(CamelModel):
 
 class ComponentOut(CamelModel):
     component_id: str
-    type: str
+    type: Literal["lesson", "example", "quiz"]
     title: str
     required: bool = True
-    state: str = "not_started"
+    state: UnitStatus = "not_started"
     body: str | None = None
     pass_score: int | None = None
     allow_retry: bool | None = None
@@ -138,20 +147,21 @@ class AttemptOut(CamelModel):
     passed: bool
     results: list[QuestionResultOut]
     best_score: int
-    unit_status: str
+    unit_status: UnitStatus
 
 
 class ComponentCompleteOut(CamelModel):
     """第 9 个接口（契约 v1.1 新增）：确认一个讲解/示例组件已读。"""
+
     component_id: str
-    state: str
-    unit_status: str
+    state: UnitStatus
+    unit_status: UnitStatus
     current_component_id: str | None = None
 
 
 class CompleteOut(CamelModel):
     unit_id: str
-    unit_status: str
+    unit_status: UnitStatus
     completed_at: str
     next_unit_id: str | None = None
     course_progress: CourseProgressOut
@@ -160,7 +170,7 @@ class CompleteOut(CamelModel):
 
 class ProgressUnitOut(CamelModel):
     unit_id: str
-    status: str
+    status: UnitStatus
     best_score: int | None = None
 
 
