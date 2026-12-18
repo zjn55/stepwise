@@ -1,4 +1,5 @@
 """统一错误：所有异常出口都转成接口契约里的 error 结构。"""
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -8,7 +9,9 @@ from .ai.models import AIGenerationError
 
 
 class ApiError(Exception):
-    def __init__(self, code: str, status: int, message: str, details: dict | None = None):
+    def __init__(
+        self, code: str, status: int, message: str, details: dict | None = None
+    ):
         self.code = code
         self.status = status
         self.message = message
@@ -22,32 +25,44 @@ def _body(code: str, message: str, details: dict | None = None) -> dict:
 def install_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError):
-        return JSONResponse(status_code=exc.status, content=_body(exc.code, exc.message, exc.details))
+        return JSONResponse(
+            status_code=exc.status, content=_body(exc.code, exc.message, exc.details)
+        )
 
     @app.exception_handler(AIGenerationError)
     async def _ai_error(_: Request, exc: AIGenerationError):
         return JSONResponse(
             status_code=422,
-            content=_body("AI_FORMAT_INVALID", "AI 返回内容未通过校验，可重试",
-                          {"retryable": True, "errors": exc.errors}),
+            content=_body(
+                "AI_FORMAT_INVALID",
+                "AI 返回内容未通过校验，可重试",
+                {"retryable": True, "errors": exc.errors},
+            ),
         )
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):
         return JSONResponse(
             status_code=422,
-            content=_body("VALIDATION_FAILED", "请求体字段不合法", {"errors": exc.errors()}),
+            content=_body(
+                "VALIDATION_FAILED", "请求体字段不合法", {"errors": exc.errors()}
+            ),
         )
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException):
-        code = {401: "USER_ID_REQUIRED", 404: "NOT_FOUND"}.get(exc.status_code, "INTERNAL_ERROR")
-        return JSONResponse(status_code=exc.status_code,
-                            content=_body(code, str(exc.detail)))
+        code = {401: "USER_ID_REQUIRED", 404: "NOT_FOUND"}.get(
+            exc.status_code, "INTERNAL_ERROR"
+        )
+        return JSONResponse(
+            status_code=exc.status_code, content=_body(code, str(exc.detail))
+        )
 
     @app.exception_handler(Exception)
     async def _unhandled(_: Request, exc: Exception):  # noqa: ARG001
-        return JSONResponse(status_code=500, content=_body("INTERNAL_ERROR", "服务内部错误"))
+        return JSONResponse(
+            status_code=500, content=_body("INTERNAL_ERROR", "服务内部错误")
+        )
 
 
 def not_found(what: str) -> ApiError:
