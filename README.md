@@ -4,8 +4,8 @@
 
 课程：Web 编程 · 期末大作业（AI 协作的 Web 应用开发）
 类别：题目Ⅰ 完整型 · 团队 3 人
-仓库：`https://github.com/zjn55/stepwise`（私有，协作者制）
-在线演示：`https://stepwise.pages.dev`（部署后补）
+仓库：`https://github.com/zjn55/stepwise`（公开仓库，功能分支通过 PR 集成）
+在线演示尚未发布。详见 [C 组运行与部署指南](deploy/README.md)。
 
 > 名字取自《礼记·曲礼上》“拾级聚足，连步以上”（拾级读 **shè jí**）：一级一级踏稳，再登上一级。仓库名用 `stepwise`，避开 `shiji` 与“世纪、史记”同音。设计语言与界面词汇见 `docs/施工文档.md` 第 2.7 节。
 
@@ -82,10 +82,10 @@ stepwise/
 │  ├─ src/api/          client.ts（唯一出入口）、types.ts、mock.ts（离线假后端）
 │  └─ src/index.css     Tailwind + 设计令牌
 ├─ backend/
-│  ├─ app/api/          9 个接口
+│  ├─ app/api/          10 个接口
 │  ├─ app/services/     判分、出参、幂等锁
 │  ├─ app/ai/           提示词 → 调用 → 解析 → 校验 → 重试（fake 模式可离线）
-│  └─ tests/            pytest（当前 13 个用例）
+│  └─ tests/            pytest（含 C 组验收用例）
 ├─ backend/.env.example
 ├─ frontend/.env.example
 └─ Makefile
@@ -93,19 +93,23 @@ stepwise/
 
 ## 7. 本地启动
 
+安装 Docker Compose 后，在项目根目录运行 `docker compose up -d --build --wait`，打开 [本地页面](http://127.0.0.1:8080/)。运行 `docker compose exec -T api python scripts/seed_demo.py` 可预置课程。演示账号、历史项目接口和托管环境设置见 [运行与部署指南](deploy/README.md)。
+
+### 直接运行开发服务
+
 前置：Node ≥ 20、Python ≥ 3.11。**默认 `AI_MODE=fake`，不需要任何密钥就能跑完整个流程。**
 
 ```powershell
 # 后端（终端 1）
-cd D:\Projects\AI\拾级\backend
+cd backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-copy .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
-# 打开 http://127.0.0.1:8000/docs 看 9 个接口
+# 打开 http://127.0.0.1:8000/docs 看 10 个接口
 
 # 前端（终端 2）
-cd D:\Projects\AI\拾级\frontend
+cd frontend
 npm install
 npm run dev
 # 打开 http://localhost:5173（vite 只监听 localhost；用 127.0.0.1 会连不上）
@@ -113,7 +117,7 @@ npm run dev
 
 一键命令（`Makefile`）：`make dev` / `make lint` / `make test` / `make e2e`
 
-想接真模型：把 `backend/.env` 里 `AI_MODE=real` 并填 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`（任何 OpenAI 兼容接口都行，DeepSeek、通义、本地 Ollama 均可）。**B 的解析器写完之前，real 模式会返回 `422 AI_FORMAT_INVALID`，这是预期行为。**
+想接真模型：把 `backend/.env` 里 `AI_MODE=real` 并填 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`（任何 OpenAI 兼容接口都行，DeepSeek、通义、本地 Ollama 均可）。
 
 ## 8. 环境变量
 
@@ -148,22 +152,22 @@ npm run dev
 | [`docs/施工文档-A-前端.md`](docs/施工文档-A-前端.md) | A 的个人施工手册（13 个任务 + 判据 + 自查；§0 说明哪些已就位） |
 | [`docs/施工文档-B-AI协议.md`](docs/施工文档-B-AI协议.md) | B 的个人施工手册（11 个任务 + 判据 + 自查） |
 | [`docs/施工文档-C-后端.md`](docs/施工文档-C-后端.md) | C 的个人施工手册（12 个任务 + 判据 + 自查） |
-| [`docs/接口契约.md`](docs/接口契约.md) | 9 个接口的请求响应、错误码、幂等规则（v1.1） |
+| [`docs/接口契约.md`](docs/接口契约.md) | 原有 9 个接口的请求响应、错误码、幂等规则（v1.1）。新增项目列表见 [运行与部署指南](deploy/README.md) |
 | [`docs/模块交接与接口定义.md`](docs/模块交接与接口定义.md) | **三人交接的唯一依据**：逐接口 JSON 示例、B→C 函数签名、A→B 的 testid、文件归属、联调命令 |
 | [`docs/AI输出协议.md`](docs/AI输出协议.md) | 三段文本协议、校验规则、提示词模板 |
 | [`docs/分工与任务清单.md`](docs/分工与任务清单.md) | **数据通路图**（页面 → 9 接口 → AI 三函数，标了负责人）、交接点环图、分工表、WBS 勾选、PR 模板、周节奏 |
-| [`docs/adr/`](docs/adr/) | ADR 决策记录：ADR-001 段落式文本协议、ADR-002 内容固化、ADR-003 技能树叶节点互斥（ADR-004/005 待写） |
-| `docs/acu/`（待建） | ACU-01 ~ ACU-05 |
+| [`docs/adr/`](docs/adr/) | ADR 决策记录：ADR-001 段落式文本协议、ADR-002 内容固化、ADR-003 技能树叶节点互斥（已补齐 ADR-004/005） |
+| `docs/acu/` | [三项协作记录](docs/acu/C组协作记录.md) 与 [测试证据](docs/evidence/README.md) |
 
 ## 11. 当前进度
 
 | 状态 | 内容 |
 | --- | --- |
-| 已完成 | 选题与类别判定、接口契约、AI 协议、施工总纲 + 三本手册 + 模块交接文档；ADR-001 ~ ADR-003 已起草 |
-| 已完成 | 后端 9 接口 + 六表 + 判分 + 幂等锁（`AI_MODE=fake` 基线；`pytest -q` 当前 114 passed） |
+| 已完成 | 选题与类别判定、接口契约、AI 协议、施工总纲 + 三本手册 + 模块交接文档；ADR-001 至 ADR-005 已记录 |
+| 已完成 | 后端 10 接口、六表、判分、进度、幂等锁、离线演示脚本、Docker 和 CI 配置。SQLite 与 PostgreSQL 各通过 129 项测试 |
 | 已完成 | 前端 4 页 + 离线 mock（`npm run dev` 可走完"填 JD → 单元 → 交卷 → 下一级"） |
 | 已完成（B 部分） | AI 生成链路：三段提示词、解析器、校验器、client/service、结构化日志、测试（`app.ai` 覆盖率 93%）、离线评测（5 岗位一次通过 14/15）、Playwright E2E 骨架（6 条 `test.fixme`，等 A 补 `data-testid`） |
-| 进行中 | A：学习页三类渲染器拆分、响应式走查、补齐 B10 所需 `data-testid`、Vitest；C：我的项目列表接口、`seed_demo.py`、部署 |
+| 进行中 | A：学习页三类渲染器拆分、响应式走查、补齐 B10 所需 `data-testid`、Vitest；C：容器和公网部署验收 |
 | 计划 | 三条链路联调 → Playwright 用例转正 → 在线部署 → 答辩材料 |
 
 ## 12. 已知限制

@@ -7,7 +7,15 @@
 
 ---
 
-## 0. 骨架已就位（2026-12-17 更新，先读这一节）
+## 本地交付状态
+
+新增 `GET /api/projects`、可重复执行的离线演示脚本、Docker Compose、GitHub Actions 和 Render 配置。运行命令及 Pages 构建参数见 [运行与部署指南](../deploy/README.md)。
+
+- SQLite 与 PostgreSQL 16 各通过 129 项测试。Ruff 检查、格式检查、前端类型检查、前端构建和 Compose 配置校验通过。
+- 本地 Uvicorn 冒烟已验证。完成第一个单元后重启服务，进度仍为 33%，最高分为 100，当前单元为第二级。
+- 待验收项包括 Docker 容器启动、GitHub Actions 实跑、线上跨域、公开地址及模型调用。前端当前没有 Vitest 用例。
+
+## 0. 原始骨架与任务要求（2026-12-17）
 
 后端已经**跑通并通过 13 个测试**（`pytest -q` → 13 passed），也做过一次真服务冒烟（起 8010 端口跑完整链：建项目 → 建课程 → 取文档 → 100 分交卷 → 完成 → 进度 33%）。C0—C7 的主体不用再写，你要做的是"补缝隙 + 上线"：
 
@@ -148,13 +156,13 @@
 
 ## 3. 交付判据（PR 合并前自查）
 
-- [ ] `pytest -q` 全绿
-- [ ] `ruff check .` / `ruff format --check .` 通过
-- [x] 契约 9 个接口在 `/docs` 里全部可调
-- [ ] 响应里没有 `answer` / `explanation`（接口 5）
-- [ ] 越权读别人的 course 返回 404
-- [ ] 重复点击生成只落一条数据
-- [ ] `.env` 没进仓库（`git status` 检查过）
+- [x] `pytest -q` 全绿
+- [x] `ruff check .` / `ruff format --check .` 通过
+- [x] 契约 9 个接口和新增的项目列表在 `/docs` 里全部可调
+- [x] 响应里没有 `answer` / `explanation`（接口 5）
+- [x] 越权读别人的 course 返回 404
+- [x] 重复点击生成只落一条数据
+- [x] `.env` 没进仓库（`git status` 检查过）
 
 ## 4. 三个最容易翻车的点
 
