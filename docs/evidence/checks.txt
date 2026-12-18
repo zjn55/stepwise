@@ -1,0 +1,5 @@
+ruff check .
+All checks passed!
+ruff format --check .
+40 files already formatted
+docker compose config -q | exit 0

@@ -1,0 +1,12 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+____________________ test_completed_course_never_regresses ____________________
+tests\test_api_delivery.py:204: in test_completed_course_never_regresses
+    assert (
+E   AssertionError: assert (0 == 0 and 100 == 100 and 'in_progress' == 'completed'
+E
+E     - completed
+E     + in_progress)
+=========================== short test summary info ===========================
+FAILED tests/test_api_delivery.py::test_completed_course_never_regresses - As...
+1 failed, 1 warning in 0.60s
