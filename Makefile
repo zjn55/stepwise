@@ -5,9 +5,12 @@ BACKEND := backend
 FRONTEND := frontend
 PY := $(BACKEND)/.venv/Scripts/python.exe
 
-.PHONY: help setup dev backend dev-frontend test lint e2e clean
+.PHONY: help setup dev backend dev-frontend test lint e2e clean up down seed
 
 help:
+	@echo "make up         Docker Compose 启动前后端与持久卷"
+	@echo "make down       停止容器，保留数据"
+	@echo "make seed       在运行中的 api 容器写入演示课程"
 	@echo "make setup      建虚拟环境 + 装前后端依赖"
 	@echo "make dev        同时起后端(8000)与前端(5173)"
 	@echo "make test       后端 pytest + 前端 vitest"
@@ -32,10 +35,11 @@ dev:
 
 test:
 	cd $(BACKEND) && .venv/Scripts/python.exe -m pytest -q
-	cd $(FRONTEND) && npm run test -- --run
+	cd $(FRONTEND) && npm test -- --run --exclude "e2e/**" --passWithNoTests
 
 lint:
-	cd $(BACKEND) && .venv/Scripts/python.exe -m ruff check app tests
+	cd $(BACKEND) && .venv/Scripts/python.exe -m ruff check .
+	cd $(BACKEND) && .venv/Scripts/python.exe -m ruff format --check .
 	cd $(FRONTEND) && npm run typecheck
 
 e2e:
@@ -43,3 +47,12 @@ e2e:
 
 clean:
 	rm -rf $(BACKEND)/stepwise.db $(BACKEND)/test_stepwise.db $(FRONTEND)/dist
+
+up:
+	docker compose up -d --build --wait
+
+down:
+	docker compose down
+
+seed:
+	docker compose exec -T api python scripts/seed_demo.py
