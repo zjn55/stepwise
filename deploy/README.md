@@ -47,7 +47,7 @@ $headers = @{ "X-User-Id" = "stepwise-demo" }
 Invoke-RestMethod http://127.0.0.1:8000/api/projects -Headers $headers
 ```
 
-新增的 `GET /api/projects` 复用 `Project[]` 响应，按创建时间降序排列，时间相同时按项目 ID 降序。无项目时返回空数组，缺少用户头时返回 401。读取已存的技能树、课程和单元不会再次调用生成函数。A 组可在前端请求层接入列表，当前页面仍使用原有续学入口。
+新增的 `GET /api/projects` 复用 `Project[]` 响应，按创建时间降序排列，时间相同时按项目 ID 降序。无项目时返回空数组，缺少用户头时返回 401。读取已存的技能树、课程和单元不会再次调用生成函数。前端“我的路径”使用此列表，首页按当前身份过滤本机最近访问记录。
 
 ## 配置环境变量
 
@@ -82,4 +82,4 @@ Compose 从仓库根目录的环境或本地 `.env` 读取变量。直接运行�
 
 默认测试库为本地 `test_stepwise.db`。CI 还会在独立 PostgreSQL 16 服务上复跑全部测试。`STEPWISE_TEST_DATABASE_URL` 仅用于空的本机 `stepwise_test` 测试库，测试结束后清理测试表。
 
-[CI 工作流](../.github/workflows/ci.yml) 还执行前端类型检查、Vitest、生产构建和 Compose 冒烟检查。Playwright 用例单独运行。当前前端尚无 Vitest 用例，工作流允许空测试集。
+[CI 工作流](../.github/workflows/ci.yml) 还执行前端类型检查、Vitest、生产构建和 Compose 冒烟检查。Playwright 用例单独运行。Vitest 已覆盖 Markdown 多段粗体和链接渲染。浏览器流程请运行 `npx playwright test e2e/cloudstep.spec.ts`，使用独立测试库与 AI_MODE=fake。

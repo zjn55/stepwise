@@ -1,0 +1,15 @@
+Running 4 tests using 1 worker
+
+  x  1 cloudstep.spec.ts:10:1 › 云阶：从访客规划到账号合并、登录续学 (8.5s)
+  ok 2 cloudstep.spec.ts:116:1 › 单段输入、附件与模板按 v1.3 提交 (1.8s)
+  ok 3 cloudstep.spec.ts:149:1 › 生成失败时保留描述并允许重试 (805ms)
+  ok 4 cloudstep.spec.ts:170:1 › 登山者按五级进度上山，登顶后刷新保持位置 (8.7s)
+
+
+  1) cloudstep.spec.ts:10:1 › 云阶：从访客规划到账号合并、登录续学 ───────────────────────────────────────────────────
+
+    Error: Timed out 5000ms waiting for expect(locator).toBeVisible()
+
+    Locator: getByTestId('lesson-resource')
+    Expected: visible
+    Received: <element(s) not found>
