@@ -50,6 +50,8 @@ test("云阶：从访客规划到账号合并、登录续学", async ({ page }) 
   await page.locator(".rail .brand").click();
   await expect(page.locator(".point")).toHaveCount(3);
   await expect(page.locator(".point.done")).toHaveCount(1);
+  await expect(page.locator(".hiker")).toHaveAttribute("data-stage", "2");
+  await expect(page.locator(".hiker")).toHaveClass(/walking/);
   await expect(page.locator(".percent b")).toHaveText("33%");
   await page.locator(".point.lock").click();
   await expect(page.locator(".lock-tip")).toBeVisible();
@@ -151,4 +153,73 @@ test("生成失败时保留描述并允许重试", async ({ page }) => {
   await expect(input).toHaveValue("我想学 Linux");
   await page.getByTestId("submit-job").click();
   await expect(page.getByTestId("skill-tree-graph")).toBeVisible();
+});
+
+test("登山者按五级进度上山，登顶后刷新保持位置", async ({ page }) => {
+  let done = 0;
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "stepwise.learningHistory",
+      JSON.stringify([{ projectId: "p", courseId: "hike", visitedAt: Date.now() }]),
+    ),
+  );
+  await page.route("**/api/projects", (route) =>
+    route.fulfill({ json: [{ id: "p", jobTitle: "登山练习" }] }),
+  );
+  await page.route("**/api/courses/hike", (route) =>
+    route.fulfill({
+      json: {
+        id: "hike",
+        projectId: "p",
+        skillName: "概率论",
+        units: Array.from({ length: 5 }, (_, i) => ({
+          unitId: String(i),
+          order: i + 1,
+          title: "条件概率与乘法公式",
+          status: i < done ? "completed" : "not_started",
+        })),
+        progress: {
+          completedUnits: done,
+          totalUnits: 5,
+          percent: done * 20,
+          currentUnitId: done === 5 ? null : String(done),
+        },
+      },
+    }),
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    let previous = Infinity;
+    for (done = 0; done <= 5; done++) {
+      await page.goto("/");
+      await expect(page.locator(".point")).toHaveCount(5);
+      const hiker = page.locator(".hiker");
+      await expect(hiker).toHaveAttribute("data-stage", done === 5 ? "summit" : String(done + 1));
+      const box = (await hiker.boundingBox())!;
+      expect(box.y + box.height).toBeLessThan(previous);
+      previous = box.y + box.height;
+      expect(await hiker.evaluate((el) => el.getAnimations().length)).toBe(0);
+      if (process.env.CLOUD_SHOTS)
+        await page
+          .locator(".hero")
+          .screenshot({ path: process.env.CLOUD_SHOTS + "/trail-" + width + "-" + done + ".png" });
+    }
+    done = 5;
+    await page.reload();
+    await expect(page.getByRole("img", { name: "登山者已登顶" })).toBeVisible();
+    await page.locator(".toggle").click();
+    await expect(page.locator(".hiker")).toBeHidden();
+  }
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  done = 4;
+  await page.goto("/");
+  await expect(page.locator(".hiker")).toHaveAttribute("data-stage", "5");
+  done = 5;
+  await page.reload();
+  await expect(page.locator(".hiker.celebrate")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".point.done")).toHaveCount(5);
+  await expect(page.locator(".hiker")).toHaveClass("hiker");
 });
