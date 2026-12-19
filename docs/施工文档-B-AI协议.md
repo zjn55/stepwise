@@ -1,5 +1,7 @@
 # 施工手册 · 成员 B：AI 生成与文档协议
 
+> **v1.1 协议更新（2026-12-19）**：`UNIT_LESSON` 的 `lesson` / `example` 组件新增 `RESOURCE_TITLE` / `RESOURCE_URL`（模型 `Component.resource: ResourceLink | None`），新增校验规则 **L13 / L14**；`quiz` 禁止携带资料字段。`docs/AI输出协议.md`、`parser.py`、`validators.py`、`prompts.py`、`fake.py` 与 `tests/test_ai_*.py` 已同步更新，详见 `docs/AI输出协议.md`。
+>
 > 你负责 AI 生成全链路：三段提示词、协议解析器、校验器、修复重试；跨模块工程任务「测试设施」。
 > 上游依据：`docs/AI输出协议.md`（你的主文档，改动必须同步它）、`docs/施工文档.md` 第 3.3 节（时序）。
 > 你只改 `backend/app/ai/`、`backend/tests/test_ai_*.py`。**不要动 `api/`、`db/`、`models/`。**

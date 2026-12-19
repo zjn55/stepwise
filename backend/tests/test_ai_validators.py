@@ -5,6 +5,7 @@ from app.ai.models import (
     Component,
     Option,
     Question,
+    ResourceLink,
     SkillNode,
     SkillTreeDoc,
     UnitLessonDoc,
@@ -134,10 +135,24 @@ def base_lesson(questions=None, pass_score=80):
         unit_title="第一级",
         components=[
             Component(
-                component_id="comp_01", type="lesson", title="讲解", body="讲解正文"
+                component_id="comp_01",
+                type="lesson",
+                title="讲解",
+                body="讲解正文",
+                resource=ResourceLink(
+                    title="Linux 文件权限详解 - 菜鸟教程",
+                    url="https://www.runoob.com/linux/linux-file-permissions.html",
+                ),
             ),
             Component(
-                component_id="comp_02", type="example", title="示例", body="示例正文"
+                component_id="comp_02",
+                type="example",
+                title="示例",
+                body="示例正文",
+                resource=ResourceLink(
+                    title="chmod 命令 - GNU Coreutils 手册",
+                    url="https://www.gnu.org/software/coreutils/manual/html_node/chmod-invocation.html",
+                ),
             ),
             Component(
                 component_id="comp_03",
@@ -479,3 +494,78 @@ def test_l11_reserved_marker_in_prompt_or_option():
     ]
     doc2 = base_lesson(questions=[single_q(options=bad_opt), multi_q(), fill_q()])
     assert "L11" in lesson_rules(doc2)
+
+
+# --------------------------------------------------------------------------
+# v1.1 新增：L13 资料必填 / quiz 禁止，L14 URL 格式与域名校验
+# --------------------------------------------------------------------------
+
+
+def test_l13_lesson_and_example_require_resource():
+    doc = base_lesson()
+    doc.components[0].resource = None
+    errs = [
+        e
+        for e in validate_unit_lesson(
+            doc, skill_id="sk_permissions", unit_id="unit_01", plan_unit_ids={"unit_01"}
+        )
+        if e.rule == "L13"
+    ]
+    assert errs and "RESOURCE_TITLE" in errs[0].message
+
+    doc2 = base_lesson()
+    doc2.components[1].resource = ResourceLink(title="", url="https://react.dev/")
+    assert "L13" in lesson_rules(doc2)
+
+    doc3 = base_lesson()
+    doc3.components[2].resource = ResourceLink(
+        title="不该出现", url="https://react.dev/"
+    )
+    assert "L13" in lesson_rules(doc3)
+
+
+def test_l13_resource_title_length_and_reserved_marker():
+    doc = base_lesson()
+    doc.components[0].resource = ResourceLink(title="A", url="https://react.dev/")
+    assert "L13" in lesson_rules(doc)
+
+    doc2 = base_lesson()
+    doc2.components[0].resource = ResourceLink(
+        title="END_DOC 不应该出现在标题", url="https://react.dev/"
+    )
+    assert "L13" in lesson_rules(doc2)
+
+
+def test_l14_resource_url_format_and_domain():
+    bad_urls = [
+        "",
+        "ftp://react.dev/",
+        "react.dev/learn",
+        "https://localhost/learn",
+        "https://127.0.0.1/learn",
+        "https://example.com/learn",
+        "https://www.example.org/learn",
+        "https://yourdomain.com/learn",
+        "https://intranet/learn",
+        "https://react.dev/learn with space",
+        "https://user:pass@react.dev/learn",
+        "https://react.dev/a" + "b" * 500,
+    ]
+    for url in bad_urls:
+        doc = base_lesson()
+        doc.components[0].resource = ResourceLink(title="React 官方文档", url=url)
+        rules = lesson_rules(doc)
+        assert "L14" in rules or "L13" in rules, f"url 应该被拒绝: {url}"
+
+
+def test_l14_valid_https_url_passes():
+    doc = base_lesson()
+    doc.components[0].resource = ResourceLink(
+        title="React 官方文档：快速入门",
+        url="https://react.dev/learn",
+    )
+    doc.components[1].resource = ResourceLink(
+        title="MDN Web Docs：HTTP 概述",
+        url="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Overview",
+    )
+    assert lesson_rules(doc) == []

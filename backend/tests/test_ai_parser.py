@@ -94,6 +94,16 @@ def test_parse_unit_lesson_ok():
     assert [c.type for c in doc.components] == ["lesson", "example", "quiz"]
     lesson, example, quiz = doc.components
     assert "三类主体" in lesson.body
+    assert lesson.resource is not None
+    assert lesson.resource.title == "Linux 文件权限详解 - 菜鸟教程"
+    assert (
+        lesson.resource.url
+        == "https://www.runoob.com/linux/linux-file-permissions.html"
+    )
+    assert example.resource is not None
+    assert "chmod" in example.resource.title
+    assert example.resource.url.startswith("https://www.gnu.org/")
+    assert quiz.resource is None
     assert "rwxr-x---" in example.body
     assert quiz.pass_score == 80 and quiz.allow_retry is True
 
@@ -107,6 +117,30 @@ def test_parse_unit_lesson_ok():
     assert q3.blank_count == 1 and q3.case_sensitive is False
     assert q3.knowledge_points == ["ls -l"]
     assert q1.explanation.startswith("所属组对应")
+
+
+def test_parse_unit_lesson_missing_resource_fields_yields_none():
+    text = load("valid_unit_lesson.txt")
+    text = "\n".join(
+        line
+        for line in text.split("\n")
+        if not line.startswith("RESOURCE_TITLE:")
+        and not line.startswith("RESOURCE_URL:")
+    )
+    doc = parse_unit_lesson(text)
+    assert doc.components[0].resource is None
+    assert doc.components[2].resource is None
+
+
+def test_parse_unit_lesson_quiz_resource_fields_are_parsed_for_validator():
+    text = load("valid_unit_lesson.txt").replace(
+        "TITLE: 权限模型小测\n",
+        "TITLE: 权限模型小测\nRESOURCE_TITLE: 不该出现在测验\nRESOURCE_URL: https://react.dev/\n",
+    )
+    doc = parse_unit_lesson(text)
+    quiz = doc.components[2]
+    assert quiz.resource is not None
+    assert quiz.resource.url == "https://react.dev/"
 
 
 # --------------------------------------------------------------------------
@@ -210,7 +244,7 @@ def test_unclosed_question_fails_with_start_line():
     with pytest.raises(ParseError) as ei:
         parse_unit_lesson(text)
     assert "END_QUESTION" in str(ei.value)
-    assert ei.value.line == 31  # 第一题起始行
+    assert ei.value.line == 35  # 第一题起始行（v1.1 增加资源字段后下移）
 
 
 def test_unclosed_body_fails():
@@ -218,7 +252,7 @@ def test_unclosed_body_fails():
     with pytest.raises(ParseError) as ei:
         parse_unit_lesson(text)
     assert "END_BODY" in str(ei.value)
-    assert ei.value.line == 9  # BODY: 所在行
+    assert ei.value.line == 11  # BODY: 所在行（v1.1 增加两行 RESOURCE 字段后下移）
 
 
 def test_unescaped_reserved_marker_in_body_fails_with_line():
@@ -229,7 +263,7 @@ def test_unescaped_reserved_marker_in_body_fails_with_line():
     with pytest.raises(ParseError) as ei:
         parse_unit_lesson(text)
     assert "保留标记" in str(ei.value)
-    assert ei.value.line == 12
+    assert ei.value.line == 14
 
 
 def test_wrong_doc_type_fails():

@@ -75,11 +75,19 @@ class Question(BaseModel):
     knowledge_points: list[str] = Field(default_factory=list)
 
 
+class ResourceLink(BaseModel):
+    """lesson / example 组件底部推荐的资料、视频或帖子链接。"""
+
+    title: str
+    url: str
+
+
 class Component(BaseModel):
     component_id: str
     type: Literal["lesson", "example", "quiz"]
     title: str
     body: str = ""  # lesson / example
+    resource: ResourceLink | None = None  # lesson / example 必填；quiz 为 None
     pass_score: int = 80  # 仅 quiz
     allow_retry: bool = True
     required: bool = True
