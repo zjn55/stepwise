@@ -1,10 +1,13 @@
 import { test, expect } from "@playwright/test";
 
 // Run with VITE_USE_MOCK=false against a disposable backend with AI_MODE=fake.
-test("云阶：从访客规划到账号合并、登录续学", async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   const base = process.env.E2E_BASE_URL ?? "http://localhost:5173";
   const response = await page.request.get(base + "/healthz");
   expect((await response.json()).aiMode).toBe("fake");
+});
+
+test("云阶：从访客规划到账号合并、登录续学", async ({ page }) => {
   const id = (name: string) => page.getByTestId(name);
   const shot = async (name: string) => {
     if (process.env.CLOUD_SHOTS)
@@ -17,10 +20,11 @@ test("云阶：从访客规划到账号合并、登录续学", async ({ page }) 
   await page.goto("/");
   await expect(page.locator(".suggestions")).toBeVisible();
   await shot("new");
-  await id("job-title-input").fill("Linux 运维实习生");
-  await id("confirm-job-title").click();
-  await id("job-jd-input").fill("负责 Linux 服务器维护、文件权限设置和进程管理。");
+  const goal = "学 Linux";
+  await id("user-input").fill(goal);
+  const request = page.waitForRequest((r) => r.url().endsWith("/api/projects") && r.method() === "POST");
   await id("submit-job").click();
+  expect((await request).postDataJSON()).toEqual({ userInput: goal });
   await expect(id("skill-tree-graph")).toBeVisible();
   await shot("tree");
   await page.locator(".skill-card").filter({ hasText: "Linux 文件权限管理" }).first().click();
@@ -93,4 +97,58 @@ test("云阶：从访客规划到账号合并、登录续学", async ({ page }) 
   await checkWidth();
   await shot("phone-lesson");
   expect(errors).toEqual([]);
+});
+
+test("单段输入、附件与模板按 v1.3 提交", async ({ page }) => {
+  await page.goto("/?new=1");
+  const input = page.getByTestId("user-input");
+  const submit = page.getByTestId("submit-job");
+  await expect(input).toBeFocused();
+  await expect(page.locator("textarea")).toHaveCount(1);
+  await input.fill("   ");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("请写下");
+  await input.fill("学".repeat(4001));
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("4000");
+  await page.getByRole("button", { name: "填入示例" }).click();
+  await expect(input).toHaveValue(/React/);
+  const file = page.locator('input[type="file"]');
+  await file.setInputFiles({ name: "bad.exe", mimeType: "text/plain", buffer: Buffer.from("test") });
+  await expect(page.getByRole("alert")).toContainText("仅支持");
+  await file.setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Linux 文件权限"),
+  });
+  const templateId = (await page.getByLabel("预设计划").selectOption({ index: 1 }))[0];
+  await input.fill("");
+  const upload = page.waitForResponse((r) => r.url().endsWith("/api/files"));
+  const project = page.waitForRequest((r) => r.url().endsWith("/api/projects") && r.method() === "POST");
+  await submit.click();
+  const { fileId } = await (await upload).json();
+  expect(fileId).toBeTruthy();
+  expect((await project).postDataJSON()).toEqual({ templateId, fileIds: [fileId] });
+  await expect(page.getByTestId("skill-tree-graph")).toBeVisible();
+});
+
+test("生成失败时保留描述并允许重试", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".suggestions")).toBeVisible();
+  await page.route(
+    "**/api/projects",
+    (route) =>
+      route.fulfill({
+        status: 422,
+        json: { error: { code: "AI_FORMAT_INVALID", message: "请重试" } },
+      }),
+    { times: 1 },
+  );
+  const input = page.getByTestId("user-input");
+  await input.fill("我想学 Linux");
+  await input.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("请重试");
+  await expect(input).toHaveValue("我想学 Linux");
+  await page.getByTestId("submit-job").click();
+  await expect(page.getByTestId("skill-tree-graph")).toBeVisible();
 });

@@ -1,10 +1,16 @@
-# 拾级 · AI 输出协议与校验规则（ai-format v1.1）
+# 拾级 · AI 输出协议与校验规则（ai-format v1.2）
 
 > 负责人：B（成员 B 的专属交付物）
 > 相关文件：`backend/app/ai/parser.py`、`backend/app/ai/validators.py`、`backend/app/ai/prompts.py`、`backend/app/ai/models.py`、`backend/app/ai/fake.py`
 > 变更规则：协议一改，解析器、校验器、单测、提示词四处必须同一 PR 内更新。
 >
-> **v1.1 变更（2026-12-19）**：`UNIT_LESSON` 的每个 `lesson` / `example` 组件新增 `RESOURCE_TITLE` 与 `RESOURCE_URL` 两个字段（对应模型 `Component.resource: ResourceLink | None`），并在校验规则中新增 **L13 / L14**；`quiz` 组件不得携带资料字段。本文档其余规则与 v1.0 兼容。
+> **v1.1 变更（2026-12-19）**：`UNIT_LESSON` 的每个 `lesson` / `example` 组件新增 `RESOURCE_TITLE` 与 `RESOURCE_URL` 两个字段（对应模型 `Component.resource: ResourceLink | None`），并在校验规则中新增 **L13 / L14**；`quiz` 组件不得携带资料字段。
+>
+> **v1.2 变更（v1.3 产品 / 2026-12-19）**：
+> 1. 输入不再是「岗位名称 + 岗位描述」两段，而是**统一学习输入**（用户一段话 `USER_INPUT` + 可选附件解析文本 `ATTACHMENTS`）。后端把两者拼成统一上下文传给 AI，由 AI 自行判断用户最可能想学什么、当前基础如何。
+> 2. `SKILL_TREE` 的 `JOB_TITLE` 字段语义改为 **AI 推断出的学习目标名称**（≤30 字，写入数据库 `Project.jobTitle`）；`JOB_SUMMARY` 改为 AI 对「想学什么 / 当前基础 / 学习路线」的 1—2 句判断摘要。**字段名保持 `JOB_TITLE` / `JOB_SUMMARY` 不变，避免破坏解析器兼容性**；`SkillTreeDoc` 新增 `title`、`summary` 保存这两个字段。
+> 3. 三段任务提示词均改为消费统一上下文；`UNIT_LESSON` 重点强化**课堂内容质量**：循序渐进、基础薄弱也看得懂、思路清晰、讲练一致；正文长度建议从 ≤400 字调整为 lesson 600—1200 字、example 300—800 字（校验上限仍为 1500 字，见 L5）。
+> 4. `MAX_TOKENS` 调整为：`skill_tree=1800`、`unit_plan=1200`、`unit_lesson=4096`。协议字段与校验规则编号（T/U/L）其余保持兼容。
 
 ---
 
@@ -44,15 +50,15 @@ BODY:         END_BODY
 
 ---
 
-## 2. 文档一：SKILL_TREE（岗位 → 技能树）
+## 2. 文档一：SKILL_TREE（统一学习输入 → 学习目标与技能树）
 
 ### 2.1 结构
 
 ```
 DOC: SKILL_TREE
 VERSION: 1
-JOB_TITLE: <岗位名>
-JOB_SUMMARY: <一句话岗位综述，≤120 字>
+JOB_TITLE: <AI 推断出的学习目标名称，≤30 字>
+JOB_SUMMARY: <1—2 句判断摘要：想学什么 / 当前基础 / 学习路线，≤120 字>
 NODE: CATEGORY
 ID: <唯一 id>
 NAME: <分类名>
@@ -63,13 +69,15 @@ ID: <唯一 id>
 NAME: <技能名>
 PARENT: <所属 CATEGORY 的 id>
 DESCRIPTION: <这个技能能做什么，≤80 字>
-RELEVANCE: <对应岗位要求的哪一句>
+RELEVANCE: <如何服务用户输入中的具体需求或附件内容>
 PRIORITY: 1               # 1 最优先
 PREREQUISITES: -          # 或 "skill_a, skill_b"
 END_NODE
 ...
 END_DOC
 ```
+
+> 说明：字段名 `JOB_TITLE` / `JOB_SUMMARY` 为兼容解析器而保留，实际语义是**学习目标名称**与**AI 判断摘要**；用户输入可以是岗位 JD、考试/背单词/数学/计算机基础等任意一段话，也可以是简历或实验指导书等附件资料。不再要求前端拆成岗位、目标描述、当前基础多个输入框。
 
 ### 2.2 完整示例（可直接作为少样本）
 
@@ -429,105 +437,105 @@ def validate_unit_lesson(doc: UnitLessonDoc, *, skill_id: str, unit_id: str, pla
 ### 6.1 通用系统提示（三个文档共用）
 
 ```
-你是一个课程内容结构化生成器。你的唯一任务是把给定信息转换成指定的纯文本协议文档。
+你是课程内容结构化生成器，擅长把任何学习需求拆成循序渐进、零基础也能看懂的学习路线和课堂内容。你的唯一任务是把给定信息转换成指定的纯文本协议文档。
 
 硬性要求：
 1. 只输出协议文档本身，不要任何解释、前言、结语，不要使用 Markdown 代码围栏（不要 ```）。
 2. 第一条非空行必须是 DOC: <类型>，最后一条非空行必须是 END_DOC。
-3. 字段一律写成 KEY: value，一行一个字段，不要缩进。
+3. 字段一律写成 KEY: value，一行一个字段，不要缩进，冒号必须是半角。
 4. 多行文本只能放在 BODY: 与 END_BODY 之间；正文中禁止出现任何独占一行的保留标记
    （DOC:、END_DOC、NODE:、END_NODE、UNIT:、END_UNIT、COMPONENT:、END_COMPONENT、
      QUESTION:、END_QUESTION、BODY:、END_BODY）。若确需出现，请在行首加反斜杠 \ 转义。
 5. 严格遵守给定字段顺序与取值范围，不要新增字段。
 6. 全部使用简体中文（命令、代码、英文术语可保留原文）。
-7. 不要编造与岗位无关的技能或题目；不确定的内容要写得保守、可验证。
+7. 不要编造与用户学习意图无关的技能或题目；不确定的内容要写得保守、可验证。
+8. 用户可能只给出一段自然语言，也可能附带资料文本；你必须自己判断用户最可能想学什么、当前基础如何，不要要求用户补充岗位、目标或基础。
+```
+
+统一上下文由后端 `prompts.unified_context(user_input, attachments)` 拼装，最大约 20000 字符，单附件最多截取 12000 字符：
+
+```
+USER_INPUT:
+<用户输入原文，或预设模板的完整学习描述>
+
+ATTACHMENTS:
+=== 附件 1: <文件名> ===
+<解析后的纯文本>
 ```
 
 ### 6.2 SKILL_TREE 任务提示
 
 ```
-请根据下面的岗位信息，输出一份技能树文档。
+下面是一段用户学习输入（可能包含附件资料）。用户不一定明确说出要学什么，请你先判断其最可能的学习意图和当前基础，再输出一份技能树文档。
 
-岗位名称：{job_title}
-岗位描述：
-{job_description}
+{统一上下文：USER_INPUT + ATTACHMENTS}
 
-结构要求：
+判断与结构要求：
+- JOB_TITLE 写你根据输入推断出的「学习目标名称」，不超过 30 字。
+- JOB_SUMMARY 用 1—2 句话说明：你判断用户想学什么、当前基础如何、整体学习路线怎么安排（不超过 120 字）。
+- 输入是简历、实验指导书或其他资料时，学习目标应围绕这份资料对应的能力或知识来定；不要做与学习无关的评测或打分模块。
 - 2—4 个分类（CATEGORY），每个分类下 2—4 个技能（SKILL），技能总数 4—10 个。
 - CATEGORY 只做分组，本身不是可学习内容；真正学习的是 SKILL。
-- 关键约束：不同 SKILL 之间不允许互相包含。例如不允许出现「Linux 基础」和「Linux 文件权限」
-  这样的组合，因为它们会重复学习。请把技能拆成并列、互不覆盖的能力项。
-- 每个 SKILL 的 RELEVANCE 必须引用岗位描述里的具体说法。
+- 关键约束：不同 SKILL 之间不允许互相包含；请把技能拆成并列、互不覆盖的能力项。
+- 每个 SKILL 的 RELEVANCE 必须说明它如何服务用户输入中的具体需求或附件内容。
 - PREREQUISITES 只表示学习先后，不是树结构，可以为空(-)。
 
-字段与顺序（严格遵守）：
-DOC: SKILL_TREE
-VERSION: 1
-JOB_TITLE:
-JOB_SUMMARY:
-NODE: CATEGORY / ID / NAME / PARENT / END_NODE
-NODE: SKILL / ID / NAME / PARENT / DESCRIPTION / RELEVANCE / PRIORITY / PREREQUISITES / END_NODE
-END_DOC
-
-参考样例：
-{skill_tree_fewshot}
+字段与顺序：DOC: SKILL_TREE / VERSION / JOB_TITLE / JOB_SUMMARY / NODE 块 / END_DOC
+参考样例：{skill_tree_fewshot}
 ```
 
 ### 6.3 UNIT_PLAN 任务提示
 
 ```
-请为技能「{skill_name}」（id: {skill_id}）规划学习单元目录。
+请为技能「{skill_name}」（id: {skill_id}）规划学习单元目录，要符合用户的学习背景、基础与目标。
 
-该技能在岗位中的定位：{skill_description}
-岗位描述：{job_description}
+技能定位：{skill_description}
+用户学习背景与资料（统一上下文）：
+{context}
 
 结构要求：
-- 2—5 个单元，按从基础到应用的顺序排列，像教材的单元一样有明确边界。
-- 每个单元学完必须能用题目测出来，所以 OBJECTIVE 要可验证。
-- 单个单元学习量控制在 15—35 分钟。
+- 2—5 个单元，严格按「先基础、再应用、后综合」的顺序排列，像教材的单元一样有明确边界；后一个单元只能默认学生已经掌握前面单元的内容。
+- 每个单元学完必须能用题目测出来，所以 OBJECTIVE 要具体、可验证，写出学生“能做什么”。
+- 单个单元学习量控制在 15—35 分钟，内容太多就拆成更多单元。
 - 单元之间不重复。若技能很简单，就少给单元，不要硬凑。
+- 若用户基础薄弱或资料是入门材料，第一单元要从最直观的概念和例子起步，不要一上来就讲抽象定义。
+- SKILL_ID 必须原样写 {skill_id}，SKILL_NAME 必须原样写 {skill_name}。
 
-字段与顺序：
-DOC: UNIT_PLAN / VERSION: 1 / SKILL_ID / SKILL_NAME / UNIT_COUNT / 每个 UNIT 块
+字段与顺序：DOC: UNIT_PLAN / VERSION / SKILL_ID / SKILL_NAME / UNIT_COUNT / 每个 UNIT 块
 UNIT 块内顺序：UNIT / TITLE / ORDER / ESTIMATED_MINUTES / OBJECTIVE(可多行) / SCOPE / PASS_RULE / END_UNIT
 UNIT_COUNT 必须等于 UNIT 块个数。
-
-参考样例：
-{unit_plan_fewshot}
+参考样例：{unit_plan_fewshot}
 ```
 
 ### 6.4 UNIT_LESSON 任务提示
 
 ```
-请为「{skill_name}」的第 {order} 单元生成学习流水线文档。
+请为「{skill_name}」的单元「{unit_title}」生成课堂学习文档。这是整个产品最重要的部分：必须让基础薄弱的学生也能看懂，并且看完后思路清晰。
+
+学习背景与资料（统一上下文，用于举例、控制难度，不要把资料原文整段照抄进正文）：
+{context}
 
 单元标题：{unit_title}
 学习目标：{objectives}
 知识点范围：{scope}
 学习量：约 {estimated_minutes} 分钟
 
-结构要求：
-- 每个 lesson / example 都必须带一条推荐资料：`RESOURCE_TITLE`（2—80 字）+ `RESOURCE_URL`（可公开访问的具体内容页）。
-- 链接优先给官方文档、知名教程、技术社区帖子或视频；必须写成 `https://...` 或 `http://...` 完整链接。
-- 禁止使用占位域名（如 example.com）、搜索页、带账号密码的链接；不确定时宁可选官方文档首页，也不要编造不存在的深层路径。
-- quiz 组件不得输出 RESOURCE_TITLE / RESOURCE_URL。
-- 3—6 个组件，按以下顺序：1 个 lesson（讲解）→ 1—2 个 example（示例）→ 1 个 quiz（测验）。
-- lesson/example 的 BODY 用简洁的 Markdown，不要超过 400 字，不要写"在本节中我们将……"这类空话。
-- quiz 放 3—5 道题，题型可混合 single_choice / multiple_choice / fill_blank。
-- 题目必须能由本单元的 BODY 内容回答，不要考单元范围之外的知识。
-- 单选恰好 4 个选项；多选 3—5 个选项且正确答案 ≥2 个。
-- 每题都要写 EXPLANATION（1 句话说明为什么）。
-- 不要输出 ANSWER 之外的答案信息，不要在 PROMPT 里泄露答案。
+课堂内容质量要求（最重要）：
+- 循序渐进：每个 lesson 只引入 2—3 个新概念；先用生活化或熟悉的具体例子建立直觉，再给定义、步骤和结论；后一个组件只能依赖前面已经讲过的内容，不能跳步。
+- 思路清晰：lesson 建议按「为什么学 → 核心概念/原理 → 一步一步的例子 → 常见错误 → 一句话小结」展开；example 要带学生逐行读一个完整例子或演示一次解题过程。
+- 看得懂：短句和口语化解释，术语第一次出现时解释；不要堆砌空话，不要只给结论。
+- 讲练一致：quiz 只考本单元 BODY 讲过的内容；至少有一题是直接应用型，题目难度从易到难排列。
+- 篇幅：lesson BODY 建议 600—1200 字（最多 1500 字）；example BODY 建议 300—800 字。
+- 每个 lesson / example 必须带 RESOURCE_TITLE（2—80 字）+ RESOURCE_URL（可公开访问的具体内容页；禁止占位域名、搜索页、带账号密码链接）；quiz 不得带资料字段。
+- 3—6 个组件：1 个 lesson → 1—2 个 example → 1 个 quiz；quiz 3—5 题，题型可混合 single_choice / multiple_choice / fill_blank；单选 4 个选项，多选 3—5 个选项且正确答案 ≥2 个；每题写 EXPLANATION。
+- 头部 SKILL_ID / UNIT_ID / TITLE 必须原样照抄传入值；不要照抄样例里的 sk_permissions / unit_01。
 
-字段与顺序：
-DOC: UNIT_LESSON / VERSION: 1 / SKILL_ID / UNIT_ID / TITLE
+字段与顺序：DOC: UNIT_LESSON / VERSION / SKILL_ID / UNIT_ID / TITLE
 COMPONENT: lesson|example → ID / TITLE / RESOURCE_TITLE / RESOURCE_URL / BODY: ... END_BODY / END_COMPONENT
 COMPONENT: quiz → ID / TITLE / PASS_SCORE / ALLOW_RETRY / 多个 QUESTION 块 / END_COMPONENT
 QUESTION 块内顺序：QUESTION / TYPE / DIFFICULTY / PROMPT / OPTION(A 起) / ANSWER 或 ACCEPT / EXPLANATION / KNOWLEDGE / END_QUESTION
 END_DOC
-
-参考样例：
-{unit_lesson_fewshot}
+参考样例：{unit_lesson_fewshot}
 ```
 
 ### 6.5 调用参数建议
@@ -535,7 +543,7 @@ END_DOC
 | 参数 | 值 | 理由 |
 | --- | --- | --- |
 | temperature | 0.3（lesson 可 0.5） | 结构化输出要稳 |
-| max_tokens | 技能树 1200 / 单元目录 900 / 单元文档 2000 | 按协议样例估的余量，超了会被截断导致缺 `END_DOC` |
+| max_tokens | 技能树 1800 / 单元目录 1200 / 单元文档 4096 | 按 v1.3 课堂内容篇幅要求留足余量，超了会被截断导致缺 `END_DOC` |
 | 超时 | 45s | 超过就让前端重试 |
 | 截断检测 | 响应 `finish_reason == "length"` 或解析缺 `END_DOC` | 一律走重试，不要当格式错误 |
 
@@ -570,11 +578,28 @@ END_DOC
 - **给 C**：`ai` 层暴露三个函数，签名固定，返回值是 Pydantic 模型：
 
 ```python
-# backend/app/ai/service.py
-async def generate_skill_tree(job_title: str, job_description: str) -> SkillTreeDoc
-async def generate_unit_plan(skill_id: str, skill_name: str, skill_description: str, job_description: str) -> UnitPlanDoc
-async def generate_unit_lesson(skill_id: str, unit: UnitPlanItem, skill_name: str) -> UnitLessonDoc
+# backend/app/ai/service.py（ai-format v1.2 / v1.3）
+async def generate_skill_tree(
+    user_input: str,
+    attachments: list[AttachmentText] | None = None,
+) -> SkillTreeDoc
+async def generate_unit_plan(
+    skill_id: str,
+    skill_name: str,
+    skill_description: str,
+    context: str = "",
+) -> UnitPlanDoc
+async def generate_unit_lesson(
+    skill_id: str,
+    unit: UnitPlanItem,
+    skill_name: str,
+    context: str = "",
+) -> UnitLessonDoc
 ```
+
+- `AttachmentText` 定义在 `backend/app/ai/models.py`，字段为 `name: str`、`text: str`（后端解析后的附件纯文本）。
+- `SkillTreeDoc` 新增 `title: str` 与 `summary: str`，分别承接 `JOB_TITLE` / `JOB_SUMMARY`。
+- `context` 由后端 `services.files.build_learning_context(db, project)` 生成：`USER_INPUT`（项目保存的用户原文或模板描述）+ `ATTACHMENTS`（项目引用的附件纯文本）。
 
 - `ai` 层不碰数据库、不做权限、不生成 id（id 由模型给，服务层校验唯一后原样使用）。
 - 失败统一抛 `AIGenerationError(message, errors=[...])`（`app/ai/models.py`），由 C 的异常处理器转成 `422 AI_FORMAT_INVALID`。

@@ -144,7 +144,7 @@ async def main() -> None:
     jobs = {
         "skill_tree": lambda: run_case(
             "generate_skill_tree",
-            lambda: service.generate_skill_tree(JOB_TITLE, JOB_DESC),
+            lambda: service.generate_skill_tree(f"{JOB_TITLE}\n{JOB_DESC}"),
         ),
         "unit_plan": lambda: run_case(
             "generate_unit_plan",
@@ -158,7 +158,7 @@ async def main() -> None:
         "unit_lesson": lambda: run_case(
             "generate_unit_lesson",
             lambda: service.generate_unit_lesson(
-                "sk_permissions", SAMPLE_UNIT, "Linux 文件权限管理"
+                "sk_permissions", SAMPLE_UNIT, "Linux 文件权限管理", JOB_DESC
             ),
         ),
     }

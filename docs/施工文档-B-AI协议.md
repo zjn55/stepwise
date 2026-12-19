@@ -1,5 +1,7 @@
 # 施工手册 · 成员 B：AI 生成与文档协议
 
+> **v1.3 最新状态（2026-12-19）**：AI 层已升级到 **ai-format v1.2**：`generate_skill_tree(user_input, attachments=None)`、`generate_unit_plan(..., context="")`、`generate_unit_lesson(..., context="")`；三段提示词改用统一上下文（`USER_INPUT + ATTACHMENTS`），由 AI 自行判断学习目标；`SkillTreeDoc` 新增 `title/summary`；课堂内容提示词强化循序渐进/看得懂/思路清晰/讲练一致，`MAX_TOKENS` 更新为 1800/1200/4096。**以下 v1.1 旧签名与旧提示词描述已过时，最新以 `docs/AI输出协议.md` ai-format v1.2 与 `docs/接口契约.md` v1.3 为准。**
+>
 > **v1.1 协议更新（2026-12-19）**：`UNIT_LESSON` 的 `lesson` / `example` 组件新增 `RESOURCE_TITLE` / `RESOURCE_URL`（模型 `Component.resource: ResourceLink | None`），新增校验规则 **L13 / L14**；`quiz` 禁止携带资料字段。`docs/AI输出协议.md`、`parser.py`、`validators.py`、`prompts.py`、`fake.py` 与 `tests/test_ai_*.py` 已同步更新，详见 `docs/AI输出协议.md`。
 >
 > 你负责 AI 生成全链路：三段提示词、协议解析器、校验器、修复重试；跨模块工程任务「测试设施」。
@@ -40,9 +42,10 @@
 三个函数，签名固定，C 直接调用；返回 Pydantic 对象，不返回原始文本：
 
 ```python
-async def generate_skill_tree(job_title: str, job_description: str) -> SkillTreeDoc
-async def generate_unit_plan(skill_id: str, skill_name: str, skill_description: str, job_description: str) -> UnitPlanDoc
-async def generate_unit_lesson(skill_id: str, unit: UnitPlanItem, skill_name: str) -> UnitLessonDoc
+# ai-format v1.2（v1.3 产品）
+async def generate_skill_tree(user_input: str, attachments: list[AttachmentText] | None = None) -> SkillTreeDoc
+async def generate_unit_plan(skill_id: str, skill_name: str, skill_description: str, context: str = "") -> UnitPlanDoc
+async def generate_unit_lesson(skill_id: str, unit: UnitPlanItem, skill_name: str, context: str = "") -> UnitLessonDoc
 ```
 
 失败统一抛 `AIGenerationError(message: str, errors: list[str] | None = None)`（见 `app/ai/models.py`），由 C 的异常处理器转成 `422 AI_FORMAT_INVALID`（`details.errors` 就是这里的 `errors`）。**不要自己定义异常类型，也不要返回 HTTP 状态码。**

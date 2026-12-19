@@ -23,7 +23,9 @@ from ..schemas import (
     ProgressUnitOut,
     QuestionResultOut,
 )
+from ..services.analytics import record_event
 from ..services.content import add_course, add_lesson
+from ..services.files import build_learning_context
 from ..services.grading import grade
 from ..services.locks import generation
 from ..services.readers import (
@@ -149,10 +151,11 @@ async def create_course(
 
     key = f"course:{project_id}:{skill_id}"
     async with generation(key):
+        context = build_learning_context(db, project)
         # 结束只读事务。expire_on_commit=False 让生成参数仍可用。
         db.commit()
         plan = await generate_unit_plan(
-            skill_id, skill.name, skill.description, project.job_description
+            skill_id, skill.name, skill.description, context
         )
         course = add_course(
             db, project_id, plan, existing.course_version + 1 if existing else 1
@@ -194,8 +197,12 @@ async def get_or_create_lesson(
 
     key = f"lesson:{course_id}:{unit_id}"
     async with generation(key):
+        project = _get_project(db, user_id, course.project_id)
+        context = build_learning_context(db, project)
         db.commit()
-        doc = await generate_unit_lesson(course.skill_id, unit, course.skill_name)
+        doc = await generate_unit_lesson(
+            course.skill_id, unit, course.skill_name, context
+        )
         row = add_lesson(
             db, course_id, doc, existing.lesson_version + 1 if existing else 1
         )
@@ -233,8 +240,18 @@ def complete_component(
 
     row = _progress(db, course, unit_id)
     states = load_states(row)
+    was_completed = states.get(component_id) == "completed"
     states[component_id] = "completed"
     _record_states(row, doc, states)
+    if not was_completed:
+        record_event(
+            db,
+            user_id,
+            "component_completed",
+            f"{course_id}:{unit_id}:{component_id}",
+            comp.title,
+            {"courseId": course_id, "unitId": unit_id, "componentId": component_id},
+        )
     db.commit()
     return ComponentCompleteOut(
         component_id=component_id,
@@ -260,7 +277,7 @@ def submit_attempts(
     db: Session = Depends(get_db),
 ):
     course = _get_course(db, user_id, course_id)
-    _unit(plan_of(course), unit_id)
+    unit = _unit(plan_of(course), unit_id)
     lesson = _latest_lesson(db, course_id, unit_id)
     if lesson is None:
         raise conflict("LESSON_NOT_READY", "请先获取该单元的学习文档")
@@ -293,6 +310,14 @@ def submit_attempts(
     if passed:
         states[quiz.component_id] = "completed"
     _record_states(row, doc, states)
+    record_event(
+        db,
+        user_id,
+        "quiz_submitted",
+        f"{course_id}:{unit_id}",
+        unit.title,
+        {"score": score, "passed": passed, "courseId": course_id, "unitId": unit_id},
+    )
     db.commit()
 
     return AttemptOut(
@@ -322,7 +347,7 @@ def complete_unit(
 ):
     course = _get_course(db, user_id, course_id)
     plan = plan_of(course)
-    _unit(plan, unit_id)
+    unit = _unit(plan, unit_id)
     lesson = _latest_lesson(db, course_id, unit_id)
     if lesson is None:
         raise conflict("LESSON_NOT_READY", "请先获取该单元的学习文档")
@@ -345,9 +370,19 @@ def complete_unit(
             "REQUIRED_COMPONENT_PENDING", f"还有必做组件未完成：{', '.join(pending)}"
         )
 
+    was_completed = row.status == "completed"
     row.status = "completed"
     row.current_component_id = None
     row.completed_at = row.completed_at or now()
+    if not was_completed:
+        record_event(
+            db,
+            user_id,
+            "unit_completed",
+            f"{course_id}:{unit_id}",
+            unit.title,
+            {"courseId": course_id, "unitId": unit_id},
+        )
     db.commit()
 
     prog = course_progress(db, course)

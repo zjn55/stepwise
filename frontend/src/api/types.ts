@@ -22,6 +22,31 @@ export interface SkillTree {
   nodes: SkillNode[];
 }
 
+export interface CreateProjectIn {
+  userInput?: string;
+  fileIds?: string[];
+  templateId?: string | null;
+}
+
+export interface PlanTemplate {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  recommendedWeeks: number;
+  usageCount: number;
+}
+
+export interface FileOut {
+  fileId: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  status: "parsed";
+  textLength: number;
+  createdAt: string;
+}
+
 export interface Project {
   id: string;
   jobTitle: string;

@@ -159,13 +159,14 @@ def _fallback_unit(job_title: str) -> UnitPlanItem:
 
 
 async def evaluate_job(job: dict[str, str]) -> list[CaseResult]:
-    """一个岗位跑完 3 类文档：技能树 → 单元计划 → 单元文档。前者失败时用兜底输入继续跑后者。"""
+    """一个学习目标跑完 3 类文档：技能树 → 单元计划 → 单元文档。前者失败时用兜底输入继续跑后者。"""
     title, jd = job["title"], job["jd"]
+    user_input = f"我想学习并应聘「{title}」。{jd}"
     results: list[CaseResult] = []
     state: dict[str, object] = {}
 
     async def tree_call():
-        state["tree"] = await service.generate_skill_tree(title, jd)
+        state["tree"] = await service.generate_skill_tree(user_input)
 
     results.append(await run_one(title, "skill_tree", tree_call))
     tree = state.get("tree")
@@ -178,7 +179,7 @@ async def evaluate_job(job: dict[str, str]) -> list[CaseResult]:
 
     async def plan_call():
         state["plan"] = await service.generate_unit_plan(
-            skill.id, skill.name, skill.description, jd
+            skill.id, skill.name, skill.description, user_input
         )
 
     results.append(await run_one(title, "unit_plan", plan_call))
@@ -190,7 +191,7 @@ async def evaluate_job(job: dict[str, str]) -> list[CaseResult]:
     )
 
     async def lesson_call():
-        await service.generate_unit_lesson(skill.id, unit, skill.name)
+        await service.generate_unit_lesson(skill.id, unit, skill.name, user_input)
 
     results.append(await run_one(title, "unit_lesson", lesson_call))
     return results

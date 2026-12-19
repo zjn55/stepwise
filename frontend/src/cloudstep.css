@@ -336,7 +336,7 @@ main {
   width: 24px;
   height: 24px;
 }
-.question input {
+.question textarea {
   min-width: 0;
   flex: 1;
   border: 0;
@@ -344,7 +344,7 @@ main {
   font-size: clamp(15px, 1.17vw, 22px);
   outline: none;
 }
-.question input::placeholder {
+.question textarea::placeholder {
   color: #8393ab;
 }
 .primary {
@@ -702,7 +702,7 @@ main {
     padding: 7px 7px 7px 15px;
     gap: 8px;
   }
-  .question input {
+  .question textarea {
     font-size: 14px;
   }
   .ideas {
@@ -906,7 +906,7 @@ main {
   .question > .ic {
     width: 19px;
   }
-  .question input {
+  .question textarea {
     font-size: 14px;
   }
   .question .primary {
@@ -1057,7 +1057,7 @@ main {
   .question > .ic {
     display: none;
   }
-  .question input {
+  .question textarea {
     font-size: 13px;
   }
   .question .primary {
@@ -1231,30 +1231,64 @@ main {
 .path-link:hover {
   background: #dfebff;
 }
-.planner {
-  max-height: 90dvh;
-  width: min(92%, 620px);
+.question textarea {
+  resize: none;
+  field-sizing: content;
+  max-height: 9.5em;
+  font-family: inherit;
+  line-height: 1.5;
+  padding: 3px 0;
+  color: inherit;
 }
-.planner .plan-form {
-  display: grid;
-  gap: 14px;
+.question {
+  margin-bottom: 11px;
 }
-.planner .back-link {
-  width: max-content;
+.plan-tools,
+.plan-files {
+  flex-wrap: wrap;
+  gap: 12px;
+  color: #31537e;
+  font-size: 13px;
+  margin: 0 0 14px;
 }
-.planner .plan-fields {
-  display: grid;
-  gap: 14px;
+.plan-tools select {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  max-width: 40%;
+  font: inherit;
+  cursor: pointer;
 }
-.planner .form-field {
-  min-width: 0;
+.plan-tools small {
+  margin-left: auto;
 }
-.planner .input {
-  width: 100%;
-  margin: 0;
+.plan-files button {
+  background: #fff;
+  border-radius: 12px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 100%;
 }
-.planner .primary {
-  margin-top: 0;
+.plan-error {
+  font-size: 14px;
+  margin-bottom: 10px;
+  color: #a52b30;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 761px) {
+  .hero {
+    display: grid;
+    align-items: center;
+    height: auto;
+  }
+  .intro {
+    position: relative;
+    top: auto;
+    transform: none;
+    margin: 26px 0 54px;
+  }
 }
 .mobile button {
   display: grid;
@@ -1293,9 +1327,6 @@ main {
   }
   .stage {
     font-size: 12px;
-  }
-  .planner {
-    padding: 20px;
   }
   .heading {
     flex-wrap: wrap;

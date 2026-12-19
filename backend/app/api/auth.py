@@ -9,7 +9,17 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..errors import ApiError
-from ..models import AuthSession, Course, Project, User, now
+from ..models import (
+    AuthSession,
+    Course,
+    Project,
+    ReviewItem,
+    StudyEvent,
+    UploadedFile,
+    User,
+    UserAchievement,
+    now,
+)
 from ..schemas import (
     AuthSessionOut,
     AuthUserOut,
@@ -106,5 +116,26 @@ def merge_guest(
         if moved
         else 0
     )
+    # v1.3：新表也随访客合并迁移到账号，避免登录后附件、统计、复习记录丢失。
+    for model in (UploadedFile, StudyEvent, ReviewItem):
+        db.execute(
+            update(model).where(model.user_id == guest.id).values(user_id=user.id)
+        )
+    guest_achievements = (
+        db.query(UserAchievement).filter(UserAchievement.user_id == guest.id).all()
+    )
+    if guest_achievements:
+        owned = {
+            row.achievement_id
+            for row in db.query(UserAchievement)
+            .filter(UserAchievement.user_id == user.id)
+            .all()
+        }
+        for row in guest_achievements:
+            if row.achievement_id in owned:
+                db.delete(row)
+            else:
+                row.user_id = user.id
+                owned.add(row.achievement_id)
     db.commit()
     return MergeGuestOut(merged_projects=len(moved), merged_courses=courses)

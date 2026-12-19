@@ -3,7 +3,7 @@
  * A 在 B/C 的接口没好之前，用它把页面和交互写完；联调时把 VITE_USE_MOCK 关掉即可。
  */
 import type {
-  Answer, AttemptResult, AuthSession, AuthUser, CompleteResult, Component, ComponentCompleteResult,
+  CreateProjectIn, PlanTemplate, Answer, AttemptResult, AuthSession, AuthUser, CompleteResult, Component, ComponentCompleteResult,
   Course, Lesson, MergeGuestResult, Project, Progress, Question, SkillNode, UnitItem, UnitStatus,
 } from "./types";
 
@@ -165,7 +165,15 @@ export async function mockMergeGuest(_guestUserId: string): Promise<MergeGuestRe
   return { mergedProjects: projects.size, mergedCourses: courses.size };
 }
 
-export async function createProject(jobTitle: string, jobDescription: string): Promise<Project> {
+export const templates: PlanTemplate[] = [{
+  id: "linux_demo", title: "Linux 入门", description: "学习 Linux 文件权限与进程管理。",
+  category: "计算机", recommendedWeeks: 4, usageCount: 0,
+}];
+
+export async function createProject({ userInput, templateId }: CreateProjectIn): Promise<Project> {
+  const template = templates.find((t) => t.id === templateId);
+  const jobDescription = [template?.description, userInput].filter(Boolean).join("\n");
+  const jobTitle = template?.title ?? Array.from(jobDescription).slice(0, 24).join("");
   const project: Project = {
     id: uid("proj"), jobTitle, jobDescription, status: "ready",
     createdAt: now(), generatedAt: now(), skillTree: { treeId: uid("tree"), nodes: seedSkillTree() },

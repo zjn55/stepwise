@@ -101,7 +101,7 @@ def test_concurrent_generation_is_exclusive_and_outside_transaction(
             projects,
             "generate_skill_tree",
             "/api/projects",
-            {"jobTitle": "运维", "jobDescription": JD},
+            {"userInput": JD},
         ),
         "course": (courses, "generate_unit_plan", create, {"regenerate": True}),
         "lesson": (courses, "generate_unit_lesson", unit + "/lesson", {}),
@@ -148,7 +148,7 @@ def test_failed_generation_releases_lock_without_partial_project(
         result = client.post(
             "/api/projects",
             headers=owner,
-            json={"jobTitle": "Linux 运维实习生", "jobDescription": JD},
+            json={"userInput": JD},
         )
         assert (
             result.status_code == 422

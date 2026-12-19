@@ -33,7 +33,7 @@ def main() -> int:
             r = c.post(
                 "/api/projects",
                 headers=headers,
-                json={"jobTitle": "Linux 运维实习生", "jobDescription": JD},
+                json={"userInput": "我想准备 Linux 运维实习，负责服务器维护。" + JD},
             )
             print(f"① POST /api/projects -> {r.status_code}")
             if r.status_code != 201:

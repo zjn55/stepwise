@@ -5,7 +5,16 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import auth, courses, projects
+from .api import (
+    auth,
+    courses,
+    files,
+    goals,
+    plan_templates,
+    profile,
+    projects,
+    review,
+)
 from .config import settings
 from .db import init_db
 from .errors import install_handlers
@@ -29,8 +38,13 @@ app.add_middleware(
 
 install_handlers(app)
 app.include_router(auth.router)
+app.include_router(files.router)
 app.include_router(projects.router)
 app.include_router(courses.router)
+app.include_router(review.router)
+app.include_router(plan_templates.router)
+app.include_router(goals.router)
+app.include_router(profile.router)
 
 
 @app.get("/healthz", tags=["ops"], summary="健康检查")

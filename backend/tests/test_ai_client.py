@@ -242,6 +242,6 @@ def test_service_does_not_content_retry_after_transport_exhausted(monkeypatch, e
     monkeypatch.setattr(settings, "ai_mode", "real")
     calls = install(monkeypatch, [err(500), err(500)])
     with pytest.raises(AIGenerationError) as ei:
-        asyncio.run(service.generate_skill_tree("Linux 运维", "JD"))
+        asyncio.run(service.generate_skill_tree("我想学习 Linux 运维"))
     assert "模型服务不可用" in str(ei.value)
     assert len(calls) == 2  # 只有 client 层的 2 次尝试，service 没有再来一轮

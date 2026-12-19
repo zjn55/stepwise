@@ -12,7 +12,7 @@ def _create_project(client, headers):
     resp = client.post(
         "/api/projects",
         headers=headers,
-        json={"jobTitle": "Linux 运维实习生", "jobDescription": JD},
+        json={"userInput": JD},
     )
     assert resp.status_code == 201, resp.text
     return resp.json()
