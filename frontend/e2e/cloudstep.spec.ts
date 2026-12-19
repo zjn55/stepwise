@@ -100,6 +100,26 @@ test("云阶：从访客规划到账号合并、登录续学", async ({ page }) 
     await page
       .locator(".achievements-section")
       .screenshot({ path: process.env.CLOUD_SHOTS + "/collection.png" });
+
+  // 每个学习路径有自己的复习入口与复习题，侧栏不再提供全局混合复习
+  await expect(page.locator("aside.rail")).not.toContainText("复习巩固");
+  await page.locator(".navbtn").filter({ hasText: "我的路径" }).click();
+  await expect(page.locator(".path-card-actions a").filter({ hasText: "复习" }).first()).toBeVisible();
+  await page.locator(".path-card-actions a").filter({ hasText: "复习" }).first().click();
+  await expect(page).toHaveURL(/\/paths\/[^/]+\/review$/);
+  await expect(page.locator(".page-head")).toContainText("Linux 运维实习生");
+  await expect(page.locator(".review-card")).toBeVisible();
+  for (let qi = 0; qi < 3; qi++) {
+    const card = page.locator(".review-card");
+    if ((await card.locator(".quiz-blank").count()) > 0) await card.locator(".quiz-blank").fill("-l");
+    else await card.locator(".option").first().click();
+    if (qi < 2) await card.getByRole("button", { name: /下一题/ }).click();
+    else await card.getByRole("button", { name: "提交答案" }).click();
+  }
+  await expect(page.locator(".review-result")).toBeVisible();
+  await expect(page.locator(".review-result")).toContainText("本次复习完成");
+  await shot("review-result");
+
   await page.setViewportSize({ width: 360, height: 844 });
   await checkWidth();
   await page.getByLabel("打开导航").click();
