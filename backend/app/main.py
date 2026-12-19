@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import courses, projects
+from .api import auth, courses, projects
 from .config import settings
 from .db import init_db
 from .errors import install_handlers
@@ -28,6 +28,7 @@ app.add_middleware(
 )
 
 install_handlers(app)
+app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(courses.router)
 

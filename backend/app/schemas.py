@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic.alias_generators import to_camel
 
 
@@ -14,6 +14,47 @@ class CamelModel(BaseModel):
 
 
 # ---------- 请求 ----------
+
+
+class CredentialsIn(CamelModel):
+    username: str = Field(pattern=r"^[a-zA-Z0-9_\-\u4e00-\u9fff]{3,24}$")
+    password: SecretStr = Field(min_length=6, max_length=72)
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def trim_name(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value):
+        if any(c.isspace() for c in value.get_secret_value()):
+            raise ValueError("密码不能包含空白")
+        return value
+
+
+class MergeGuestIn(CamelModel):
+    guest_user_id: str = Field(pattern=r"\S")
+
+
+class AuthUserOut(CamelModel):
+    id: str
+    username: str
+    created_at: str
+
+
+class AuthSessionOut(CamelModel):
+    token: str
+    user: AuthUserOut
+
+
+class LogoutOut(CamelModel):
+    ok: Literal[True] = True
+
+
+class MergeGuestOut(CamelModel):
+    merged_projects: int = 0
+    merged_courses: int = 0
 
 
 class CreateProjectIn(CamelModel):
@@ -112,7 +153,13 @@ class QuestionOut(CamelModel):
     knowledge_points: list[str] = Field(default_factory=list)
 
 
+class ResourceLinkOut(CamelModel):
+    title: str
+    url: str
+
+
 class ComponentOut(CamelModel):
+    resource: ResourceLinkOut | None = None
     component_id: str
     type: Literal["lesson", "example", "quiz"]
     title: str
