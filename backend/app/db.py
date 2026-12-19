@@ -52,6 +52,14 @@ def init_db() -> None:
         conn.exec_driver_sql(
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users(username)"
         )
+        # v1.3：旧 learning_projects 表补 file_ids 列（新表由 create_all 创建）。
+        project_columns = {
+            col["name"] for col in inspect(conn).get_columns("learning_projects")
+        }
+        if "file_ids" not in project_columns:
+            conn.exec_driver_sql(
+                "ALTER TABLE learning_projects ADD COLUMN file_ids TEXT"
+            )
 
 
 def get_db():

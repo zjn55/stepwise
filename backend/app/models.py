@@ -45,8 +45,10 @@ class Project(Base):
     __tablename__ = "learning_projects"
     id = Column(String, primary_key=True)
     user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    # v1.3 起：job_title 保存 AI 推断出的学习目标名，job_description 保存统一输入原文。
     job_title = Column(String, nullable=False)
     job_description = Column(Text, nullable=False)
+    file_ids = Column(Text, nullable=True, default="[]")  # JSON 数组：本轮附件 id
     skill_tree_raw = Column(Text)  # AI 原始文本，便于复查
     skill_tree_parsed = Column(Text)  # 解析后的 JSON
     status = Column(String, nullable=False, default="planning")  # planning|ready|failed
@@ -111,7 +113,68 @@ class QuizAttempt(Base):
     submitted_at = Column(String, nullable=False, default=now)
 
 
+class UploadedFile(Base):
+    """v1.3：用户上传的学习资料（只接收、保存并解析文本，不做简历等专门业务分支）。"""
+
+    __tablename__ = "uploaded_files"
+    id = Column(String, primary_key=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    mime_type = Column(String, nullable=False, default="")
+    size = Column(Integer, nullable=False, default=0)
+    status = Column(String, nullable=False, default="parsed")  # parsed
+    text_length = Column(Integer, nullable=False, default=0)
+    text_content = Column(Text, nullable=False, default="")
+    created_at = Column(String, nullable=False, default=now)
+
+
+class StudyEvent(Base):
+    """学习事件流水：用于统计、连续学习天数、成就与最近学习记录。"""
+
+    __tablename__ = "study_events"
+    id = Column(String, primary_key=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    kind = Column(String, nullable=False)  # project_created|component_completed|quiz_submitted|unit_completed|review_submitted
+    ref_id = Column(String, nullable=False, default="")
+    title = Column(String, nullable=False, default="")
+    detail = Column(Text, nullable=False, default="{}")  # JSON 对象
+    created_at = Column(String, nullable=False, default=now)
+
+
+class UserAchievement(Base):
+    __tablename__ = "user_achievements"
+    user_id = Column(String, ForeignKey("users.id"), primary_key=True)
+    achievement_id = Column(String, primary_key=True)
+    unlocked_at = Column(String, nullable=False, default=now)
+
+
+class ReviewItem(Base):
+    """一次复习抽题的题目引用，提交时据此找回原题并在服务端判分。"""
+
+    __tablename__ = "review_items"
+    id = Column(String, primary_key=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    course_id = Column(String, ForeignKey("skill_courses.id"), nullable=False)
+    unit_id = Column(String, nullable=False)
+    question_id = Column(String, nullable=False)
+    created_at = Column(String, nullable=False, default=now)
+
+
+class GoalPopularity(Base):
+    """热门学习目标计数（显式上报 + 创建项目/使用模板时累加）。"""
+
+    __tablename__ = "goal_popularity"
+    key = Column(String(64), primary_key=True)  # 归一化目标的 sha256
+    goal = Column(String, nullable=False)
+    count = Column(Integer, nullable=False, default=0)
+    template_id = Column(String, nullable=True)
+    updated_at = Column(String, nullable=False, default=now)
+
+
 Index("idx_courses_project", Course.project_id)
 Index("idx_lessons_course", Lesson.course_id, Lesson.unit_id)
 Index("idx_progress_course", UnitProgress.course_id)
 Index("idx_attempts_unit", QuizAttempt.course_id, QuizAttempt.unit_id)
+Index("idx_study_events_user_time", StudyEvent.user_id, StudyEvent.created_at)
+Index("idx_uploaded_files_user", UploadedFile.user_id)
+Index("idx_review_items_user", ReviewItem.user_id)

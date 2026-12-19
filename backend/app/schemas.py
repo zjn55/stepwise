@@ -58,8 +58,173 @@ class MergeGuestOut(CamelModel):
 
 
 class CreateProjectIn(CamelModel):
-    job_title: str = Field(min_length=1, max_length=80)
-    job_description: str = Field(min_length=10, max_length=4000)
+    """v1.3 统一输入：一段话（userInput）或预设模板（templateId）二选一，可附已上传文件。"""
+
+    user_input: str = Field(default="", max_length=4000)
+    file_ids: list[str] = Field(default_factory=list, max_length=5)
+    template_id: str | None = Field(default=None, max_length=64)
+
+    @field_validator("user_input")
+    @classmethod
+    def trim_input(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("template_id")
+    @classmethod
+    def trim_template(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class GoalTrackIn(CamelModel):
+    goal: str = Field(min_length=1, max_length=80)
+
+    @field_validator("goal")
+    @classmethod
+    def trim_goal(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("学习目标不能为空")
+        return value
+
+
+class ReviewAnswerIn(CamelModel):
+    review_item_id: str
+    selected_option_ids: list[str] = Field(default_factory=list)
+    text: str = ""
+
+
+class ReviewAttemptIn(CamelModel):
+    answers: list[ReviewAnswerIn]
+
+
+class FileOut(CamelModel):
+    file_id: str
+    name: str
+    mime_type: str
+    size: int
+    status: Literal["parsed"]
+    text_length: int
+    created_at: str
+
+
+class PlanTemplateOut(CamelModel):
+    id: str
+    title: str
+    category: str
+    description: str
+    recommended_weeks: int
+    usage_count: int = 0
+
+
+class PlanTemplatesOut(CamelModel):
+    items: list[PlanTemplateOut]
+
+
+class GoalTrackOut(CamelModel):
+    goal: str
+    count: int
+
+
+class GoalPopularOut(CamelModel):
+    goal: str
+    count: int
+    template_id: str | None = None
+    updated_at: str
+
+
+class GoalPopularListOut(CamelModel):
+    items: list[GoalPopularOut]
+
+
+class StudyEventOut(CamelModel):
+    id: str
+    kind: str
+    ref_id: str = ""
+    title: str = ""
+    detail: dict = Field(default_factory=dict)
+    created_at: str
+
+
+class LearningStatsOut(CamelModel):
+    projects: int = 0
+    courses: int = 0
+    skills_total: int = 0
+    skills_completed: int = 0
+    units_total: int = 0
+    units_completed: int = 0
+    estimated_minutes: int = 0
+    quiz_attempts: int = 0
+    average_quiz_score: float | None = None
+    review_attempts: int = 0
+    average_review_score: float | None = None
+    active_days: int = 0
+    current_streak_days: int = 0
+    longest_streak_days: int = 0
+    last_studied_at: str | None = None
+    recent_events: list[StudyEventOut] = Field(default_factory=list)
+
+
+class AchievementOut(CamelModel):
+    id: str
+    title: str
+    description: str
+    icon: str
+    unlocked: bool = False
+    unlocked_at: str | None = None
+    progress: int = 0
+    target: int = 1
+
+
+class AchievementsOut(CamelModel):
+    unlocked_count: int
+    total_count: int
+    items: list[AchievementOut]
+
+
+class OptionOut(CamelModel):
+    id: str
+    text: str
+
+
+class ReviewQuestionOut(CamelModel):
+    review_item_id: str
+    question_id: str
+    course_id: str
+    unit_id: str
+    unit_title: str
+    type: Literal["single_choice", "multiple_choice", "fill_blank"]
+    difficulty: Literal["easy", "medium", "hard"]
+    prompt: str
+    options: list[OptionOut] = Field(default_factory=list)
+    blank_count: int = 0
+    knowledge_points: list[str] = Field(default_factory=list)
+
+
+class ReviewQuestionsOut(CamelModel):
+    items: list[ReviewQuestionOut] = Field(default_factory=list)
+    available: int = 0
+
+
+class ReviewResultOut(CamelModel):
+    review_item_id: str
+    question_id: str
+    course_id: str
+    unit_id: str
+    unit_title: str
+    correct: bool
+    correct_answer: list[str]
+    explanation: str
+
+
+class ReviewAttemptOut(CamelModel):
+    total: int
+    correct: int
+    score: int
+    results: list[ReviewResultOut] = Field(default_factory=list)
+    reviewed_at: str
 
 
 class CreateCourseIn(CamelModel):
@@ -134,11 +299,6 @@ class CourseOut(CamelModel):
     created_at: str
     units: list[UnitItemOut] = Field(default_factory=list)
     progress: CourseProgressOut
-
-
-class OptionOut(CamelModel):
-    id: str
-    text: str
 
 
 class QuestionOut(CamelModel):

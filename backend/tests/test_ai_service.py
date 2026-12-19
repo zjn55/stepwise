@@ -64,7 +64,7 @@ def unit_fixture() -> UnitPlanItem:
 def test_skill_tree_real_mode_success(monkeypatch, real_mode):
     calls = fake_llm(monkeypatch, [(load("valid_skill_tree.txt"), "stop")])
     doc = asyncio.run(
-        service.generate_skill_tree("Linux 运维实习生", "负责服务器日常巡检")
+        service.generate_skill_tree("我想应聘 Linux 运维实习生，负责服务器日常巡检")
     )
     assert isinstance(doc, SkillTreeDoc)
     assert len(doc.flat()) == 5
@@ -104,7 +104,7 @@ def test_parse_failure_then_success(monkeypatch, real_mode):
         monkeypatch,
         [("我拒绝输出协议", "stop"), (load("valid_skill_tree.txt"), "stop")],
     )
-    doc = asyncio.run(service.generate_skill_tree("t", "jd"))
+    doc = asyncio.run(service.generate_skill_tree("我想学习一项新技能"))
     assert isinstance(doc, SkillTreeDoc)
     assert len(calls) == 2
     assert "上一次输出未通过校验" in calls[1]
@@ -144,7 +144,7 @@ def test_truncation_then_success(monkeypatch, real_mode):
 def test_twice_fail_raises_ai_generation_error(monkeypatch, real_mode):
     calls = fake_llm(monkeypatch, [("完全不合规", "stop")])
     with pytest.raises(AIGenerationError) as ei:
-        asyncio.run(service.generate_skill_tree("t", "jd"))
+        asyncio.run(service.generate_skill_tree("我想学习一项新技能"))
     assert len(calls) == 2  # 只重试 1 次
     assert ei.value.errors  # 带错误列表，供 C 透传到 422 details
 
@@ -162,7 +162,7 @@ def test_validation_errors_surface_in_exception(monkeypatch, real_mode):
 def test_code_fence_wrapped_reply_is_accepted(monkeypatch, real_mode):
     wrapped = "```text\n" + load("valid_skill_tree.txt") + "\n```"
     calls = fake_llm(monkeypatch, [(wrapped, "stop")])
-    doc = asyncio.run(service.generate_skill_tree("t", "jd"))
+    doc = asyncio.run(service.generate_skill_tree("我想学习一项新技能"))
     assert isinstance(doc, SkillTreeDoc)
     assert len(calls) == 1
 
@@ -192,7 +192,7 @@ def test_unit_lesson_prompt_carries_skill_and_unit_ids(monkeypatch, real_mode):
 def test_fake_mode_does_not_call_llm(monkeypatch):
     monkeypatch.setattr(settings, "ai_mode", "fake")
     calls = fake_llm(monkeypatch, [("不应被用到", "stop")])
-    doc = asyncio.run(service.generate_skill_tree("t", "jd"))
+    doc = asyncio.run(service.generate_skill_tree("我想学习一项新技能"))
     assert isinstance(doc, SkillTreeDoc)
     assert calls == []
 
@@ -215,7 +215,7 @@ def ai_logs(caplog) -> list[dict]:
 def test_success_logs_one_structured_line(monkeypatch, real_mode, caplog):
     caplog.set_level(logging.INFO, logger=LOGGER)
     fake_llm(monkeypatch, [(load("valid_skill_tree.txt"), "stop")])
-    asyncio.run(service.generate_skill_tree("t", "jd"))
+    asyncio.run(service.generate_skill_tree("我想学习一项新技能"))
     logs = ai_logs(caplog)
     assert len(logs) == 1
     rec = logs[0]
@@ -232,7 +232,7 @@ def test_success_logs_one_structured_line(monkeypatch, real_mode, caplog):
 def test_retry_logs_share_call_id_and_differ_in_attempt(monkeypatch, real_mode, caplog):
     caplog.set_level(logging.INFO, logger=LOGGER)
     fake_llm(monkeypatch, [("不合规", "stop"), (load("valid_skill_tree.txt"), "stop")])
-    asyncio.run(service.generate_skill_tree("t", "jd"))
+    asyncio.run(service.generate_skill_tree("我想学习一项新技能"))
     logs = ai_logs(caplog)
     assert [r["attempt"] for r in logs] == [1, 2]
     assert logs[0]["call_id"] == logs[1]["call_id"]
@@ -279,7 +279,7 @@ def test_transport_error_logged_then_reraised(monkeypatch, real_mode, caplog):
 
     monkeypatch.setattr(service, "call_llm", _boom)
     with pytest.raises(AIGenerationError):
-        asyncio.run(service.generate_skill_tree("t", "jd"))
+        asyncio.run(service.generate_skill_tree("我想学习一项新技能"))
     logs = ai_logs(caplog)
     assert len(logs) == 1
     assert logs[0]["finish_reason"] == "error"

@@ -100,7 +100,14 @@ UNITS = [
 
 
 def fake_skill_tree() -> SkillTreeDoc:
-    return SkillTreeDoc.model_validate(TREE_TEMPLATE)
+    return SkillTreeDoc(
+        tree_id="tree_demo",
+        title="Linux 运维实习生（演示）",
+        summary="演示数据：围绕 Linux 服务器维护、文件权限、进程与 SSH 配置组织的基础技能树。",
+        nodes=SkillTreeDoc.model_validate(
+            {"tree_id": "tree_demo", "nodes": TREE_TEMPLATE["nodes"]}
+        ).nodes,
+    )
 
 
 def fake_unit_plan(skill_id: str, skill_name: str) -> UnitPlanDoc:

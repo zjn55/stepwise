@@ -128,12 +128,12 @@ async def run(args: argparse.Namespace) -> int:
     print(f"岗位描述：{jd}")
 
     # ---------------- 第 1 步：技能树 ----------------
-    section("第 1 步：岗位 → 技能树  generate_skill_tree(job_title, job_description)")
+    section("第 1 步：统一输入 → 技能树  generate_skill_tree(user_input, attachments=None)")
     print(
         "处理流程：拼提示词 → 调 DeepSeek → 去代码块包裹 → parser 解析 → validators 校验（T1-T8）"
     )
     try:
-        tree = await service.generate_skill_tree(title, jd)
+        tree = await service.generate_skill_tree(f"{title}\n{jd}")
     except AIGenerationError as e:
         print_error("技能树生成", e)
         return 1
@@ -164,7 +164,7 @@ async def run(args: argparse.Namespace) -> int:
 
     # ---------------- 第 2 步：单元计划 ----------------
     section(
-        "第 2 步：技能 → 单元计划  generate_unit_plan(skill_id, skill_name, skill_description, job_description)"
+        "第 2 步：技能 → 单元计划  generate_unit_plan(skill_id, skill_name, skill_description, context)"
     )
     print("处理流程：拼提示词 → 调 DeepSeek → 解析 → 校验（U1-U6，含单元数一致性）")
     try:
@@ -192,13 +192,13 @@ async def run(args: argparse.Namespace) -> int:
 
     # ---------------- 第 3 步：单元学习文档 ----------------
     section(
-        "第 3 步：单元 → 学习流水线文档  generate_unit_lesson(skill_id, unit, skill_name)"
+        "第 3 步：单元 → 学习流水线文档  generate_unit_lesson(skill_id, unit, skill_name, context)"
     )
     print(
         "处理流程：拼提示词（带 SKILL_ID/UNIT_ID）→ 调 DeepSeek → 解析 → 校验（L1-L12）"
     )
     try:
-        lesson = await service.generate_unit_lesson(skill.id, unit, skill.name)
+        lesson = await service.generate_unit_lesson(skill.id, unit, skill.name, jd)
     except AIGenerationError as e:
         print_error("单元文档生成", e)
         return 1

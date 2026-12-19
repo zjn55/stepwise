@@ -9,6 +9,13 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class AttachmentText(BaseModel):
+    """传给 AI 的附件纯文本（由后端解析得到，不包含二进制）。"""
+
+    name: str
+    text: str
+
+
 class SkillNode(BaseModel):
     id: str
     kind: Literal["category", "skill"]
@@ -23,6 +30,9 @@ class SkillNode(BaseModel):
 
 class SkillTreeDoc(BaseModel):
     tree_id: str
+    # ai-format v1.2：JOB_TITLE / JOB_SUMMARY 现在表示 AI 从统一输入中推断出的学习目标名与判断摘要。
+    title: str = ""
+    summary: str = ""
     nodes: list[SkillNode]
 
     def flat(self) -> list[SkillNode]:

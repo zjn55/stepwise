@@ -1,5 +1,6 @@
-"""项目创建、历史列表与技能树读取。"""
+"""项目创建（统一学习输入）、历史列表与技能树读取。"""
 
+import json
 from hashlib import sha256
 
 from fastapi import APIRouter, Depends
@@ -7,10 +8,16 @@ from sqlalchemy.orm import Session
 
 from ..ai.service import generate_skill_tree
 from ..db import get_db
-from ..errors import not_found
+from ..errors import ApiError, not_found
 from ..models import Project
 from ..schemas import CreateProjectIn, ProjectOut
+from ..services.analytics import record_event, track_goal
+from ..services.files import (
+    attachments_from_files,
+    get_user_files,
+)
 from ..services.locks import generation
+from ..services.plan_templates import get_plan_template
 from ..services.readers import project_out
 from ..services.utils import new_id
 from .deps import require_user
@@ -19,7 +26,10 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
 @router.post(
-    "", response_model=ProjectOut, status_code=201, summary="创建岗位项目并生成技能树"
+    "",
+    response_model=ProjectOut,
+    status_code=201,
+    summary="根据一段话（可选附件或预设模板）生成学习目标与技能树",
 )
 async def create_project(
     body: CreateProjectIn,
@@ -32,16 +42,58 @@ async def create_project(
 
 
 async def _create_project(db: Session, user_id: str, body: CreateProjectIn):
-    doc = await generate_skill_tree(body.job_title, body.job_description)
+    template = None
+    if body.template_id:
+        template = get_plan_template(body.template_id)
+        if template is None:
+            raise ApiError(
+                "VALIDATION_FAILED",
+                422,
+                "预设学习计划不存在",
+                {"reason": "TEMPLATE_NOT_FOUND"},
+            )
+
+    if template is not None:
+        effective_input = template["prompt"]
+        if body.user_input:
+            effective_input = (
+                f"{effective_input}\n\n用户补充说明：\n{body.user_input}"
+            )
+    elif body.user_input:
+        effective_input = body.user_input
+    else:
+        raise ApiError(
+            "VALIDATION_FAILED",
+            422,
+            "请输入你想学的内容，或选择一个预设学习计划",
+            {"reason": "INPUT_REQUIRED"},
+        )
+
+    files = get_user_files(db, user_id, body.file_ids)
+
+    # 结束只读事务再 await AI，避免慢请求占用数据库连接。
+    db.commit()
+    attachments = attachments_from_files(files)
+    doc = await generate_skill_tree(effective_input, attachments)
+
+    title = (doc.title or "").strip()[:80] or effective_input[:80]
     project = Project(
         id=new_id("proj"),
         user_id=user_id,
-        job_title=body.job_title,
-        job_description=body.job_description,
+        job_title=title,
+        job_description=effective_input,
+        file_ids=json.dumps([f.id for f in files], ensure_ascii=False),
         skill_tree_parsed=doc.model_dump_json(),
         status="ready",
     )
     db.add(project)
+    detail = {"templateId": body.template_id} if body.template_id else {}
+    record_event(db, user_id, "project_created", project.id, title, detail)
+    track_goal(
+        db,
+        template["title"] if template is not None else title,
+        template_id=body.template_id,
+    )
     db.commit()
     db.refresh(project)
     return project_out(project)

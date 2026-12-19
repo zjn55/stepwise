@@ -41,7 +41,7 @@ async def seed(user_id: str) -> tuple[str, str]:
             )
             return project_id, course.id
 
-    tree = await generate_skill_tree(title, description)
+    tree = await generate_skill_tree(description)
     skill = tree.find_skill("sk_permissions")
     if not skill:
         raise RuntimeError("离线样例缺少文件权限技能")
@@ -49,7 +49,8 @@ async def seed(user_id: str) -> tuple[str, str]:
         skill.id, skill.name, skill.description, description
     )
     docs = [
-        await generate_unit_lesson(skill.id, unit, skill.name) for unit in plan.units
+        await generate_unit_lesson(skill.id, unit, skill.name, description)
+        for unit in plan.units
     ]
 
     with SessionLocal.begin() as db:
@@ -62,6 +63,7 @@ async def seed(user_id: str) -> tuple[str, str]:
                 user_id=user_id,
                 job_title=title,
                 job_description=description,
+                file_ids="[]",
                 skill_tree_parsed=tree.model_dump_json(),
                 status="ready",
             )
