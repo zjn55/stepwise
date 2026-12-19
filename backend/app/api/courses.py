@@ -23,7 +23,7 @@ from ..schemas import (
     ProgressUnitOut,
     QuestionResultOut,
 )
-from ..services.analytics import record_event
+from ..services.analytics import record_event, unlock_completion
 from ..services.content import add_course, add_lesson
 from ..services.files import build_learning_context
 from ..services.grading import grade
@@ -396,6 +396,7 @@ def complete_unit(
             unit.title,
             {"courseId": course_id, "unitId": unit_id},
         )
+    titles = unlock_completion(db, user_id) if not was_completed else []
     db.commit()
     touch_project(
         db, _get_project(db, user_id, course.project_id), commit=True
@@ -409,6 +410,7 @@ def complete_unit(
         next_unit_id=prog.current_unit_id,
         course_progress=prog,
         skill_completed=prog.completed_units == prog.total_units,
+        unlocked_titles=titles,
     )
 
 

@@ -210,6 +210,8 @@ def test_completed_course_never_regresses(client, owner, paths):
         ).raise_for_status()
         result = client.post(unit + "/complete", headers=owner).json()
     assert result["skillCompleted"] and result["nextUnitId"] is None
+    assert set(result["unlockedTitles"]) == {"掌握一技", "步履渐稳"}
+    assert client.post(unit + "/complete", headers=owner).json()["unlockedTitles"] == []
     retry = client.post(first + "/attempts", headers=owner, json={"answers": []}).json()
     assert (
         retry["score"] == 0

@@ -382,6 +382,7 @@ class CompleteOut(CamelModel):
     next_unit_id: str | None = None
     course_progress: CourseProgressOut
     skill_completed: bool
+    unlocked_titles: list[str] = Field(default_factory=list)
 
 
 class ProgressUnitOut(CamelModel):

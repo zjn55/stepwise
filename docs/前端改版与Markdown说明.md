@@ -25,7 +25,7 @@
 `frontend/src/pages/HistoryPage.tsx`（`/history`）接入两个后端接口：
 
 - `GET /api/me/learning-stats`：展示本月、当年、累计、连续等统计卡
-- `GET /api/achievements`：展示 8 个成就网格
+- `GET /api/achievements`：按单元、技能、学习足迹分组展示 16 枚徽章。详见 [数量成就决策](adr/ADR-006-数量成就.md)
 
 下方继续展示本地学习记录卡片，可跳回对应课程。相关类型、请求封装与 mock 同步更新在 `frontend/src/api/types.ts`、`client.ts`、`mock.ts`。
 
@@ -89,7 +89,7 @@
 - 真实课堂内容：正常渲染加粗、标题、代码块，页面 JS 堆约 4.2MB
 - 重复 20 次的混合 Markdown / 未闭合代码块压测：JS 堆约 4.8MB，未崩溃
 - `cd frontend && npm run build` 通过（`tsc --noEmit && vite build`）
-- `cd backend && .\.venv\Scripts\python.exe -m pytest -q`：160 passed, 1 warning
+- `cd backend && .\.venv\Scripts\python.exe -m pytest -q`：改版时 160 passed, 1 warning。数量成就增量见 [回归记录](evidence/achievements/验收记录.md)
 
 ## 7. v1.5 前端新增：复习页面与路径回收展示
 

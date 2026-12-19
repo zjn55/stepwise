@@ -29,6 +29,7 @@ test("云阶：从访客规划到账号合并、登录续学", async ({ page }) 
   await shot("tree");
   await page.locator(".skill-card").filter({ hasText: "Linux 文件权限管理" }).first().click();
   await expect(id("lesson-resource")).toBeVisible();
+  await expect(id("learning-card").locator("strong").filter({ hasText: "所有者" })).toHaveCount(1);
   await shot("lesson");
   await page.locator(".pager-tab").nth(1).click();
   await expect(id("lesson-resource")).toBeVisible();
@@ -47,6 +48,8 @@ test("云阶：从访客规划到账号合并、登录续学", async ({ page }) 
   await page.locator(".quiz-blank").fill("-l");
   await confirm();
   await expect(page.locator(".course-progress-row strong")).toHaveText("33%");
+  await expect(page.getByText(/解锁成就.*第一级台阶/)).toBeVisible();
+  await shot("earned");
   await page.locator(".rail .brand").click();
   await expect(page.locator(".point")).toHaveCount(3);
   await expect(page.locator(".point.done")).toHaveCount(1);
@@ -78,11 +81,26 @@ test("云阶：从访客规划到账号合并、登录续学", async ({ page }) 
   }
   await page.getByLabel("打开导航").click();
   await page.getByText("我的路径", { exact: true }).click();
-  await expect(page.locator(".history-main")).toContainText("Linux 运维实习生");
+  await expect(page.locator(".path-card-cover")).toContainText("Linux 运维实习生");
   await checkWidth();
   await page.getByLabel("打开导航").click();
   await page.locator(".navbtn").filter({ hasText: "学习记录" }).click();
   await expect(id("history-list")).toContainText("Linux 文件权限管理");
+  await expect(id("badge-first_unit")).toContainText("已达成");
+  await expect(id("badge-units_3")).toContainText("1 / 3");
+  await shot("badges-mobile");
+  await page.getByRole("button", { name: "技能成就" }).click();
+  await expect(id("badge-skills_3")).toContainText("0 / 3");
+  await page.getByRole("button", { name: "学习足迹" }).click();
+  await expect(id("badge-first_project")).toContainText("已达成");
+  await page.getByRole("button", { name: "单元成就" }).click();
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await shot("badges");
+  if (process.env.CLOUD_SHOTS)
+    await page
+      .locator(".achievements-section")
+      .screenshot({ path: process.env.CLOUD_SHOTS + "/collection.png" });
+  await page.setViewportSize({ width: 360, height: 844 });
   await checkWidth();
   await page.getByLabel("打开导航").click();
   await page.locator(".signout").click();

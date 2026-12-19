@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * Playwright 配置（B 维护，选择器由 A 提供 data-testid）。
  * 用法：cd frontend && npx playwright test
- * 当前 6 条用例均为 test.fixme 骨架：A 补齐缺失的 data-testid 后逐条取消 fixme。
+ * 当前联调用例见 cloudstep.spec.ts，需独立测试库与 AI_MODE=fake。历史 fixme 骨架不计入通过数。
  */
 export default defineConfig({
   testDir: "./e2e",

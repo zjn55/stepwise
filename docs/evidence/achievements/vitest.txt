@@ -1,0 +1,8 @@
+RUN  v2.1.9 <repo>/frontend
+
+ ✓ src/components/RichBody.test.tsx (1 test) 12ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  17:35:26
+   Duration  3.56s (transform 113ms, setup 0ms, collect 208ms, tests 12ms, environment 0ms, prepare 288ms)
