@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { ApiError, getReviewQuestions, submitReviewAttempt } from "../api/client";
 import type { ReviewAnswer, ReviewAttemptResult, ReviewQuestion } from "../api/types";
 import RichBody from "../components/RichBody";
+import { useLibrary } from "../components/Layout";
 
 type Draft = { selected: string[]; text: string };
 
@@ -36,6 +37,9 @@ function formatCorrect(q: ReviewQuestion | undefined, ids: string[]): string {
 }
 
 export default function ReviewPage() {
+  const { projectId } = useParams<{ projectId: string }>();
+  const { projects, loading: libraryLoading } = useLibrary();
+  const project = projects.find((p) => p.id === projectId);
   const [count, setCount] = useState(5);
   const [items, setItems] = useState<ReviewQuestion[]>([]);
   const [available, setAvailable] = useState(0);
@@ -48,6 +52,10 @@ export default function ReviewPage() {
   const [result, setResult] = useState<ReviewAttemptResult | null>(null);
 
   async function load(n: number) {
+    if (!projectId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     setSubmitError("");
@@ -55,7 +63,7 @@ export default function ReviewPage() {
     setAnswers({});
     setIndex(0);
     try {
-      const res = await getReviewQuestions(n);
+      const res = await getReviewQuestions(projectId, n);
       setItems(res.items);
       setAvailable(res.available);
     } catch (e) {
@@ -66,10 +74,15 @@ export default function ReviewPage() {
   }
 
   useEffect(() => {
+    if (libraryLoading) return;
+    if (!projectId || !project) {
+      setLoading(false);
+      return;
+    }
     void load(count);
-    // 首次进入按默认数量抽题
+    // 进入某条学习路径时按默认数量抽题
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [libraryLoading, projectId, project?.id]);
 
   const q = items[index];
   const draft = q ? answers[q.reviewItemId] ?? { selected: [], text: "" } : { selected: [], text: "" };
@@ -103,7 +116,7 @@ export default function ReviewPage() {
   }
 
   async function submit() {
-    if (submitting || unanswered > 0) return;
+    if (submitting || unanswered > 0 || !projectId) return;
     setSubmitting(true);
     setSubmitError("");
     const payload: ReviewAnswer[] = items.map((item) => {
@@ -115,7 +128,7 @@ export default function ReviewPage() {
       };
     });
     try {
-      const res = await submitReviewAttempt(payload);
+      const res = await submitReviewAttempt(projectId, payload);
       setResult(res);
       window.scrollTo(0, 0);
     } catch (e) {
@@ -129,9 +142,16 @@ export default function ReviewPage() {
     <section className="history-page review-page">
       <header className="page-head">
         <div>
-          <span className="eyebrow">温故知新</span>
+          <Link className="back-link" to="/paths">
+            ← 返回我的路径
+          </Link>
+          <span className="eyebrow">温故知新 · 当前路径</span>
           <h1>复习巩固</h1>
-          <p className="lead">从已经学完的单元小测里随机抽题，检验一下哪些知识点还记得牢。</p>
+          <p className="lead">
+            {project
+              ? `正在复习「${project.jobTitle}」：只抽取这条学习路径下已完成单元的小测题，检验一下哪些知识点还记得牢。`
+              : "只抽取当前学习路径下已完成单元的小测题，检验一下哪些知识点还记得牢。"}
+          </p>
         </div>
         <div className="page-head-art" aria-hidden="true">
           <span>常回头</span>
@@ -139,9 +159,20 @@ export default function ReviewPage() {
         </div>
       </header>
 
-      {loading ? (
+      {libraryLoading ? (
         <div className="empty-card">
-          <p role="status">正在抽取复习题…</p>
+          <p role="status">正在加载学习路径…</p>
+        </div>
+      ) : !project ? (
+        <div className="empty-card">
+          <p>找不到这条学习路径，可能它已被归档或不存在。</p>
+          <Link className="btn btn-primary" to="/paths">
+            返回我的路径
+          </Link>
+        </div>
+      ) : loading ? (
+        <div className="empty-card">
+          <p role="status">正在抽取这条路径的复习题…</p>
         </div>
       ) : error ? (
         <div className="empty-card">
@@ -212,10 +243,10 @@ export default function ReviewPage() {
         </div>
       ) : items.length === 0 ? (
         <div className="empty-card">
-          <p>还没有可以复习的题目。</p>
-          <p className="muted">先完成至少一个单元的学习和小测，这里就会把做过的题整理成复习题。</p>
+          <p>这条路径还没有可以复习的题目。</p>
+          <p className="muted">先完成这条路径下至少一个单元的学习和小测，这里就会把做过的题整理成复习题。</p>
           <Link className="btn btn-primary" to="/paths">
-            去选择学习路径
+            返回我的路径
           </Link>
         </div>
       ) : (

@@ -329,9 +329,7 @@ def submit_attempts(
         {"score": score, "passed": passed, "courseId": course_id, "unitId": unit_id},
     )
     db.commit()
-    touch_project(
-        db, _get_project(db, user_id, course.project_id), commit=True
-    )
+    touch_project(db, _get_project(db, user_id, course.project_id), commit=True)
 
     return AttemptOut(
         unit_id=unit_id,
@@ -398,9 +396,7 @@ def complete_unit(
         )
     titles = unlock_completion(db, user_id) if not was_completed else []
     db.commit()
-    touch_project(
-        db, _get_project(db, user_id, course.project_id), commit=True
-    )
+    touch_project(db, _get_project(db, user_id, course.project_id), commit=True)
 
     prog = course_progress(db, course)
     return CompleteOut(
@@ -424,9 +420,7 @@ def get_progress(
     course_id: str, user_id: str = Depends(require_user), db: Session = Depends(get_db)
 ):
     course = _get_course(db, user_id, course_id)
-    touch_project(
-        db, _get_project(db, user_id, course.project_id), commit=True
-    )
+    touch_project(db, _get_project(db, user_id, course.project_id), commit=True)
     rows = progress_rows(db, course)
     units = [
         ProgressUnitOut(

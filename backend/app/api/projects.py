@@ -99,7 +99,11 @@ async def _create_project(db: Session, user_id: str, body: CreateProjectIn):
     return project_out(db, project)
 
 
-@router.get("", response_model=list[ProjectOut], summary="按创建时间倒序读取我的项目（不含已归档）")
+@router.get(
+    "",
+    response_model=list[ProjectOut],
+    summary="按创建时间倒序读取我的项目（不含已归档）",
+)
 def list_projects(user_id: str = Depends(require_user), db: Session = Depends(get_db)):
     projects = (
         db.query(Project)
@@ -127,7 +131,9 @@ def get_project(
 
 
 @router.delete(
-    "/{project_id}", response_model=ProjectDeleteOut, summary="删除学习路径（软删除归档）"
+    "/{project_id}",
+    response_model=ProjectDeleteOut,
+    summary="删除学习路径（软删除归档）",
 )
 def delete_project(
     project_id: str, user_id: str = Depends(require_user), db: Session = Depends(get_db)

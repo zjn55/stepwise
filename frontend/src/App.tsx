@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import JobPage from "./pages/JobPage";
 import SkillTreePage from "./pages/SkillTreePage";
 import CoursePage from "./pages/CoursePage";
@@ -48,7 +48,8 @@ export default function App() {
         <Route path="/projects/:projectId" element={<SkillTreePage />} />
         <Route path="/paths" element={<PathsPage />} />
         <Route path="/history" element={<HistoryPage />} />
-        <Route path="/review" element={<ReviewPage />} />
+        <Route path="/paths/:projectId/review" element={<ReviewPage />} />
+        <Route path="/review" element={<Navigate to="/paths" replace />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/courses/:courseId" element={<CoursePage />} />

@@ -118,14 +118,19 @@ export default function PathsPage() {
                     </Link>
                     <div className="path-card-tools">
                       <span className="muted small">⏳ {expiryHint(p.expiresAt)}</span>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-small"
-                        disabled={deleting === p.id}
-                        onClick={() => void archive(p.id, p.jobTitle)}
-                      >
-                        {deleting === p.id ? "归档中…" : "归档路径"}
-                      </button>
+                      <div className="path-card-actions">
+                        <Link className="btn btn-primary btn-small" to={`/paths/${p.id}/review`}>
+                          复习
+                        </Link>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-small"
+                          disabled={deleting === p.id}
+                          onClick={() => void archive(p.id, p.jobTitle)}
+                        >
+                          {deleting === p.id ? "归档中…" : "归档路径"}
+                        </button>
+                      </div>
                     </div>
                   </li>
                 );
@@ -149,21 +154,29 @@ export default function PathsPage() {
                   const skills =
                     p.skillTree?.nodes.reduce((sum, c) => sum + c.children.length, 0) ?? 0;
                   return (
-                    <Link key={p.id} className="completed-path-card" to={"/projects/" + p.id}>
-                      <span className="completed-path-mark" aria-hidden="true">
-                        ✓
-                      </span>
-                      <div className="completed-path-main">
-                        <strong>{p.jobTitle}</strong>
-                        <small>
-                          {skills} 项技能全部完成 · {new Date(p.createdAt).toLocaleDateString()} 创建
-                        </small>
-                      </div>
-                      <span className="badge badge-success">100%</span>
-                      <span className="completed-path-go" aria-hidden="true">
-                        →
-                      </span>
-                    </Link>
+                    <div key={p.id} className="completed-path-item">
+                      <Link className="completed-path-card" to={"/projects/" + p.id}>
+                        <span className="completed-path-mark" aria-hidden="true">
+                          ✓
+                        </span>
+                        <div className="completed-path-main">
+                          <strong>{p.jobTitle}</strong>
+                          <small>
+                            {skills} 项技能全部完成 · {new Date(p.createdAt).toLocaleDateString()} 创建
+                          </small>
+                        </div>
+                        <span className="badge badge-success">100%</span>
+                        <span className="completed-path-go" aria-hidden="true">
+                          →
+                        </span>
+                      </Link>
+                      <Link
+                        className="btn btn-primary btn-small completed-path-review"
+                        to={`/paths/${p.id}/review`}
+                      >
+                        复习
+                      </Link>
+                    </div>
                   );
                 })}
               </div>

@@ -213,14 +213,19 @@ export const getAchievements = (): Promise<Achievements> =>
 
 // ---------- 复习 ----------
 
-export const getReviewQuestions = (count = 5): Promise<ReviewQuestionsResult> =>
+export const getReviewQuestions = (projectId: string, count = 5): Promise<ReviewQuestionsResult> =>
   USE_MOCK
-    ? mock.getReviewQuestions(count)
-    : call<ReviewQuestionsResult>(`/api/review/questions?count=${count}`);
+    ? mock.getReviewQuestions(projectId, count)
+    : call<ReviewQuestionsResult>(
+        `/api/review/questions?projectId=${encodeURIComponent(projectId)}&count=${count}`,
+      );
 
-export const submitReviewAttempt = (answers: ReviewAnswer[]): Promise<ReviewAttemptResult> =>
+export const submitReviewAttempt = (
+  projectId: string,
+  answers: ReviewAnswer[],
+): Promise<ReviewAttemptResult> =>
   USE_MOCK
-    ? mock.submitReviewAttempt(answers)
-    : post<ReviewAttemptResult>("/api/review/attempts", { answers });
+    ? mock.submitReviewAttempt(projectId, answers)
+    : post<ReviewAttemptResult>("/api/review/attempts", { projectId, answers });
 
 export type { Achievement };

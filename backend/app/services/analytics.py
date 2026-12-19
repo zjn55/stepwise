@@ -151,6 +151,11 @@ def latest_courses_for_user(db: Session, user_id: str) -> list[Course]:
     return _latest_courses(db, project_ids)
 
 
+def latest_courses_for_project(db: Session, project_id: str) -> list[Course]:
+    """返回指定学习路径下，每个技能版本最新的课程。"""
+    return _latest_courses(db, [project_id])
+
+
 def _streaks(dates: list[date]) -> tuple[int, int]:
     """返回 (当前连续学习天数, 最长连续学习天数)。"""
     unique = sorted(set(dates))

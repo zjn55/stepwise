@@ -144,8 +144,7 @@ export default function Layout({ user, children }: { user: AuthUser | null; chil
   const initials = <span className="avatar">{user ? user.username[0].toUpperCase() : "访"}</span>;
   const links = [
     ["/", "home", "学习首页", atHome],
-    ["/paths", "map", "我的路径", atPaths || onTree || pathname.startsWith("/courses/")],
-["/review", "review", "复习巩固", pathname === "/review"],
+    ["/paths", "map", "我的路径", atPaths || onTree || pathname.startsWith("/paths/") || pathname.startsWith("/courses/")],
     ["/history", "clock", "学习记录与成就", pathname === "/history"],
   ] as const;
   return (

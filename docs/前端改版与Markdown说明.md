@@ -93,7 +93,7 @@
 
 ## 7. v1.5 前端新增：复习页面与路径回收展示
 
-- **复习页面 `/review`**（`pages/ReviewPage.tsx`）：主导航新增「复习巩固」入口；调用 `GET /api/review/questions?count=5|10|20` 抽题，支持逐题作答（单选/多选/填空）、上一题/下一题切换、全部作答后调用 `POST /api/review/attempts` 提交；结果页展示得分、答对题数、逐题对错、你的答案、正确答案与解析，并可「再练一组」；没有已完成单元时显示空状态引导。`api/{types,client,mock}.ts` 补充了复习类型与离线 mock。
+- **复习页面 `/paths/:projectId/review`**（`pages/ReviewPage.tsx`）：每条学习路径拥有独立复习范围，入口在「我的路径」路径卡片的「复习」按钮（已完成的路径同样有入口），侧栏不提供全局复习入口；调用 `GET /api/review/questions?projectId=...&count=5|10|20` 抽取该路径下已完成单元的小测题，支持逐题作答（单选/多选/填空）、上一题/下一题切换、全部作答后调用 `POST /api/review/attempts`（带 `projectId`）提交，提交成功会刷新该路径保留期；结果页展示得分、答对题数、逐题对错、你的答案、正确答案与解析，并可「再练一组」；该路径没有已完成单元时显示空状态引导。旧 `/review` 地址重定向到 `/paths`。`api/{types,client,mock}.ts` 补充了路径级复习参数与离线 mock。
 - **我的路径回收展示**（`pages/PathsPage.tsx`）：改用后端返回的 `progressPercent` / `completed` / `expiresAt`；未完成路径卡片底部展示保留期提示（如「保留 7 天，回来学可续期」）与「归档路径」按钮（确认后调用 `DELETE /api/projects/{id}`，软删除归档）；已完成路径单独放在「已完成的路径」区域，以浓缩卡片展示（✓ 图标、技能数、100%、创建日期），点击仍可进入技能树回顾。
 - **样式**（`redesign.css` 末尾）：新增 `.path-card-wrap`、`.path-card-tools`、`.completed-paths`、`.completed-path-grid`、`.review-*` 等类，并补充 760px 以下移动端单列/按钮自适应。
 - **后端联动**：`ProjectOut` 增加生命周期字段；访问路径（`GET /api/projects/{id}`、课程/课堂/组件/交卷/完成单元/进度）刷新保留期；每日 03:00 UTC 后台任务归档过期未完成路径；新增归档与恢复接口。
@@ -109,6 +109,13 @@
 - **移动端顶部栏与弹窗**：顶部栏 sticky 固定并带阴影，汉堡按钮 40×40；学习日历弹窗在手机上最大高度 92dvh、内部滚动，宽度自适应并保留 10px 外边距。
 - **登录页**：≤760px 将 `.auth-page::before` 装饰层 `inset` 收回为 0，消除移动端布局视口被撑宽的问题。
 - **验证**：Playwright 在 390×844 与 360×844 两档宽度走通 首页→技能树→课程→我的路径→复习→复习结果→学习记录→个人中心，以及抽屉导航、学习日历弹窗；所有页面 `scrollWidth == innerWidth`、无横向溢出、无 JS 报错；`npm run build` 通过。
+
+## 8.1 v1.6 复习改为按学习路径组织
+
+- 「我的路径」每条路径卡片（未完成路径工具栏与已完成路径浓缩卡片）新增「复习」按钮，进入 `/paths/:projectId/review`。
+- 侧栏移除「复习巩固」入口；`/review` 重定向回 `/paths`。
+- 复习页标题下方显示当前复习路径名称，空状态与错误状态都提供返回「我的路径」的链接。
+- 前端请求自动携带 `projectId`，离线 mock 也按路径校验复习题归属。
 
 ## 9. 相关文件清单
 

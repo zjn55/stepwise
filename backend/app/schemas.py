@@ -97,6 +97,7 @@ class ReviewAnswerIn(CamelModel):
 
 
 class ReviewAttemptIn(CamelModel):
+    project_id: str = Field(min_length=1, max_length=64)
     answers: list[ReviewAnswerIn]
 
 

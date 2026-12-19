@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..ai.models import UnitLessonDoc
 from ..db import get_db
 from ..errors import ApiError, not_found
-from ..models import Lesson, ReviewItem, UnitProgress, now
+from ..models import Course, Lesson, Project, ReviewItem, UnitProgress, now
 from ..schemas import (
     AnswerIn,
     OptionOut,
@@ -18,13 +18,21 @@ from ..schemas import (
     ReviewQuestionsOut,
     ReviewResultOut,
 )
-from ..services.analytics import latest_courses_for_user, record_event
+from ..services.analytics import latest_courses_for_project, record_event
 from ..services.grading import judge_question
 from ..services.readers import plan_of
+from ..services.recycling import touch_project
 from ..services.utils import new_id
 from .deps import require_user
 
 router = APIRouter(prefix="/api/review", tags=["review"])
+
+
+def _review_project(db: Session, user_id: str, project_id: str) -> Project:
+    project = db.get(Project, project_id)
+    if project is None or project.user_id != user_id or project.archived_at:
+        raise not_found("学习路径")
+    return project
 
 
 def _latest_lesson(db: Session, course_id: str, unit_id: str) -> Lesson | None:
@@ -39,15 +47,17 @@ def _latest_lesson(db: Session, course_id: str, unit_id: str) -> Lesson | None:
 @router.get(
     "/questions",
     response_model=ReviewQuestionsOut,
-    summary="从已完成单元的小测中随机抽取复习题（不含答案）",
+    summary="从指定学习路径已完成单元的小测中随机抽取复习题（不含答案）",
 )
 def get_review_questions(
+    project_id: str = Query(alias="projectId", min_length=1, max_length=64),
     count: int = Query(default=5, ge=1, le=20),
     user_id: str = Depends(require_user),
     db: Session = Depends(get_db),
 ):
+    project = _review_project(db, user_id, project_id)
     candidates: list[tuple[str, str, str, object]] = []
-    for course in latest_courses_for_user(db, user_id):
+    for course in latest_courses_for_project(db, project.id):
         completed_ids = {
             row.unit_id
             for row in db.query(UnitProgress)
@@ -137,9 +147,19 @@ def submit_review(
     if any(item_id not in by_id for item_id in item_ids):
         raise not_found("复习题")
 
+    project = _review_project(db, user_id, body.project_id)
+    for item in by_id.values():
+        course = db.get(Course, item.course_id)
+        if course is None or course.project_id != project.id:
+            raise ApiError(
+                "VALIDATION_FAILED",
+                422,
+                "复习题不属于当前学习路径，请重新抽取",
+                {"reason": "REVIEW_PROJECT_MISMATCH"},
+            )
+
     results: list[ReviewResultOut] = []
     correct_count = 0
-    first_unit_title = ""
     for answer in body.answers:
         item = by_id[answer.review_item_id]
         lesson = _latest_lesson(db, item.course_id, item.unit_id)
@@ -167,7 +187,6 @@ def submit_review(
                 "复习题对应的题目已更新，请重新抽取复习题",
                 {"reason": "REVIEW_SOURCE_MISSING"},
             )
-        first_unit_title = first_unit_title or doc.unit_title
         ok = judge_question(
             question,
             AnswerIn(
@@ -195,13 +214,15 @@ def submit_review(
     total = len(results)
     score = round(correct_count * 100 / total) if total else 0
     reviewed_at = now()
+    touch_project(db, project)
     record_event(
         db,
         user_id,
         "review_submitted",
-        item_ids[0] if len(item_ids) == 1 else "",
-        first_unit_title or "复习",
+        project.id,
+        f"{project.job_title} · 复习",
         {
+            "projectId": project.id,
             "score": score,
             "correct": correct_count,
             "total": total,

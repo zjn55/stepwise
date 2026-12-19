@@ -9,6 +9,7 @@ from app.services import files as files_service
 from app.services.recycling import archive_expired_projects
 from app.services.utils import new_id
 from .test_api_flow import JD
+from .test_v13_features import _finish_first_unit
 
 
 def _headers():
@@ -59,6 +60,83 @@ def _mark_course_units_completed(course_id: str, completed: bool = True) -> None
                 db.add(row)
             row.status = "completed" if completed else "in_progress"
         db.commit()
+
+
+def test_review_is_scoped_to_project_and_refreshes_retention(client):
+    headers = _headers()
+    project, _, _ = _finish_first_unit(client, headers)
+    other = _create_project(client, headers, "我想系统学习另一门课程")
+
+    # 复习题必须指定学习路径；其他路径没有已完成单元，不会混入已学路径的题
+    assert (
+        client.get("/api/review/questions?count=5", headers=headers).status_code == 422
+    )
+    empty = client.get(
+        f"/api/review/questions?projectId={other['id']}", headers=headers
+    )
+    assert empty.status_code == 200, empty.text
+    assert empty.json() == {"items": [], "available": 0}
+
+    # 其他用户不能借 projectId 读取别人的复习题
+    denied = client.get(
+        f"/api/review/questions?projectId={project['id']}", headers=_headers()
+    )
+    assert denied.status_code == 404
+
+    picked = client.get(
+        f"/api/review/questions?projectId={project['id']}", headers=headers
+    )
+    assert picked.status_code == 200, picked.text
+    body = picked.json()
+    assert body["available"] == 3 and len(body["items"]) == 3
+    known = {
+        "q_01": {"selectedOptionIds": ["B"]},
+        "q_02": {"selectedOptionIds": ["A", "B", "D"]},
+        "q_03": {"text": "-l"},
+    }
+    answers = [
+        {"reviewItemId": item["reviewItemId"], **known[item["questionId"]]}
+        for item in body["items"]
+    ]
+
+    old = "2026-01-01T00:00:00.000000Z"
+    with SessionLocal() as db:
+        row = db.get(Project, project["id"])
+        assert row is not None
+        row.last_accessed_at = old
+        row.expires_at = old
+        db.commit()
+
+    # 题目与 projectId 不匹配时拒绝提交
+    mismatch = client.post(
+        "/api/review/attempts",
+        headers=headers,
+        json={"projectId": other["id"], "answers": answers},
+    )
+    assert mismatch.status_code == 422
+    assert mismatch.json()["error"]["details"]["reason"] == "REVIEW_PROJECT_MISMATCH"
+
+    # 提交该路径复习 → 判分成功，并刷新该路径的最近访问与保留期
+    submitted = client.post(
+        "/api/review/attempts",
+        headers=headers,
+        json={"projectId": project["id"], "answers": answers},
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["score"] == 100
+    with SessionLocal() as db:
+        row = db.get(Project, project["id"])
+        assert row is not None
+        assert row.last_accessed_at != old
+        assert row.expires_at != old
+        assert _parse(row.last_accessed_at) > _parse(old)
+        assert _parse(row.expires_at) > _parse(old)
+
+    # 另一条路径没有因这次复习被刷新
+    with SessionLocal() as db:
+        other_row = db.get(Project, other["id"])
+        assert other_row is not None
+        assert other_row.last_accessed_at != row.last_accessed_at
 
 
 def test_upload_rejects_when_user_total_bytes_exceeded(client, monkeypatch):
@@ -136,7 +214,11 @@ def test_project_progress_expiry_refresh_and_completed_flag(client):
     assert project["progressPercent"] == 0 and project["completed"] is False
     created_access = _parse(project["lastAccessedAt"])
     created_expiry = _parse(project["expiresAt"])
-    assert timedelta(days=2, hours=23) < created_expiry - created_access < timedelta(days=3, minutes=1)
+    assert (
+        timedelta(days=2, hours=23)
+        < created_expiry - created_access
+        < timedelta(days=3, minutes=1)
+    )
 
     skills = _skill_ids(project)
     assert len(skills) == 3
@@ -204,8 +286,13 @@ def test_expired_paths_archived_daily_completed_paths_kept(client):
 
     listed = client.get("/api/projects", headers=headers).json()
     assert {p["id"] for p in listed} == {completed["id"]}
-    assert client.get(f"/api/projects/{active['id']}", headers=headers).status_code == 404
-    assert client.get(f"/api/projects/{completed['id']}", headers=headers).status_code == 200
+    assert (
+        client.get(f"/api/projects/{active['id']}", headers=headers).status_code == 404
+    )
+    assert (
+        client.get(f"/api/projects/{completed['id']}", headers=headers).status_code
+        == 200
+    )
 
     # 软删除可恢复：恢复后重新出现在列表，并重新计算保留期
     restored = client.post(f"/api/projects/{active['id']}/restore", headers=headers)

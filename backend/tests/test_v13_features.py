@@ -402,13 +402,17 @@ def test_review_picks_from_completed_units_and_grades_on_server(client, headers)
         headers=headers,
         json={},
     ).raise_for_status()
-    empty = client.get("/api/review/questions?count=5", headers=headers)
+    empty = client.get(
+        f"/api/review/questions?count=5&projectId={project['id']}", headers=headers
+    )
     assert empty.status_code == 200
     assert empty.json() == {"items": [], "available": 0}
 
     headers2 = {"X-User-Id": str(uuid4())}
-    _, course2, _ = _finish_first_unit(client, headers2)
-    picked = client.get("/api/review/questions?count=10", headers=headers2)
+    project2, course2, _ = _finish_first_unit(client, headers2)
+    picked = client.get(
+        f"/api/review/questions?count=10&projectId={project2['id']}", headers=headers2
+    )
     assert picked.status_code == 200, picked.text
     body = picked.json()
     assert body["available"] == 3 and len(body["items"]) == 3
@@ -428,7 +432,9 @@ def test_review_picks_from_completed_units_and_grades_on_server(client, headers)
         for item in body["items"]
     ]
     result = client.post(
-        "/api/review/attempts", headers=headers2, json={"answers": answers}
+        "/api/review/attempts",
+        headers=headers2,
+        json={"projectId": project2["id"], "answers": answers},
     )
     assert result.status_code == 200, result.text
     graded = result.json()
@@ -444,12 +450,16 @@ def test_review_picks_from_completed_units_and_grades_on_server(client, headers)
     assert unlocked["review_first"]["unlocked"] is True
 
     stolen = client.post(
-        "/api/review/attempts", headers=headers, json={"answers": answers[:1]}
+        "/api/review/attempts",
+        headers=headers,
+        json={"projectId": project2["id"], "answers": answers[:1]},
     )
     assert stolen.status_code == 404
 
     empty_answers = client.post(
-        "/api/review/attempts", headers=headers2, json={"answers": []}
+        "/api/review/attempts",
+        headers=headers2,
+        json={"projectId": project2["id"], "answers": []},
     )
     assert empty_answers.status_code == 422
 

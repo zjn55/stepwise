@@ -345,14 +345,15 @@ export async function getProgress(courseId: string): Promise<Progress> {
   };
 }
 
-const reviewStore = new Map<string, { question: Question; unitTitle: string }>();
+const reviewStore = new Map<string, { projectId: string; question: Question; unitTitle: string }>();
 const reviewAnswers = new Map<string, ReviewAnswer>();
 
-export async function getReviewQuestions(count = 5): Promise<ReviewQuestionsResult> {
+export async function getReviewQuestions(projectId: string, count = 5): Promise<ReviewQuestionsResult> {
+  if (!projects.has(projectId)) throw new Error("找不到这条学习路径，或它已被归档");
   const picked = QUESTIONS.slice(0, Math.max(1, Math.min(count, QUESTIONS.length)));
   const items: ReviewQuestion[] = picked.map((q, i) => {
     const reviewItemId = uid("rev");
-    reviewStore.set(reviewItemId, { question: q, unitTitle: UNIT_TITLES[i] ?? "复习单元" });
+    reviewStore.set(reviewItemId, { projectId, question: q, unitTitle: UNIT_TITLES[i] ?? "复习单元" });
     return {
       reviewItemId, questionId: q.questionId, courseId: "mock_course", unitId: `u0${i + 1}`,
       unitTitle: UNIT_TITLES[i] ?? "复习单元", type: q.type, difficulty: q.difficulty,
@@ -362,10 +363,11 @@ export async function getReviewQuestions(count = 5): Promise<ReviewQuestionsResu
   return { items, available: QUESTIONS.length };
 }
 
-export async function submitReviewAttempt(answers: ReviewAnswer[]): Promise<ReviewAttemptResult> {
+export async function submitReviewAttempt(projectId: string, answers: ReviewAnswer[]): Promise<ReviewAttemptResult> {
   const results = answers.map((a) => {
     const stored = reviewStore.get(a.reviewItemId);
     if (!stored) throw new Error("复习题已失效，请重新抽题");
+    if (stored.projectId !== projectId) throw new Error("复习题不属于当前学习路径，请重新抽取");
     reviewAnswers.set(a.reviewItemId, a);
     const q = stored.question;
     const given = q.type === "fill_blank"
