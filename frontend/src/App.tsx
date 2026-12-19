@@ -8,6 +8,7 @@ import PathsPage from "./pages/PathsPage";
 import HistoryPage from "./pages/HistoryPage";
 import LoginPage from "./pages/LoginPage";
 import ProfilePage from "./pages/ProfilePage";
+import ReviewPage from "./pages/ReviewPage";
 import { ApiError, getMe } from "./api/client";
 import { clearAuthSession, getAuthToken, getAuthUser, subscribeAuth, updateAuthUser } from "./api/auth";
 import type { AuthUser } from "./api/types";
@@ -47,6 +48,7 @@ export default function App() {
         <Route path="/projects/:projectId" element={<SkillTreePage />} />
         <Route path="/paths" element={<PathsPage />} />
         <Route path="/history" element={<HistoryPage />} />
+        <Route path="/review" element={<ReviewPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/courses/:courseId" element={<CoursePage />} />

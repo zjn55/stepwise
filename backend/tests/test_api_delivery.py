@@ -43,9 +43,19 @@ def test_list_is_private_newest_first_and_read_only(
     monkeypatch.setattr(
         projects, "generate_skill_tree", lambda *_: pytest.fail("re-generated")
     )
+    lifecycle = {"lastAccessedAt", "expiresAt"}
+
+    def stable(p):
+        return {k: v for k, v in p.items() if k not in lifecycle}
+
     for _ in range(2):
-        assert client.get(url, headers=owner).json() == [second, first]
-        assert client.get(f"{url}/{first['id']}", headers=owner).json() == first
+        listed = client.get(url, headers=owner).json()
+        assert [stable(p) for p in listed] == [stable(second), stable(first)]
+        detail = client.get(f"{url}/{first['id']}", headers=owner).json()
+        assert stable(detail) == stable(first)
+        # 用户重新进入路径会刷新最近访问与过期时间
+        assert detail["lastAccessedAt"] >= first["lastAccessedAt"]
+        assert detail["expiresAt"] is not None
 
 
 def test_other_user_cannot_read_or_write(client, headers, paths):

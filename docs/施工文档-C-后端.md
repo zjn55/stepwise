@@ -1,6 +1,6 @@
 # 施工手册 · 成员 C：后端、数据与部署
 
-> **v1.3 最新状态（2026-12-19）**：后端已按 `docs/接口契约.md` v1.3 完成 23 个接口与统一输入链路：新增 `POST /api/files`（txt/docx/pdf 解析）、`POST /api/projects` 统一输入（`userInput` / `fileIds` / `templateId`）、学习统计 `GET /api/me/learning-stats`、成就 `GET /api/achievements`、复习 `GET /api/review/questions` 与 `POST /api/review/attempts`、模板 `GET /api/plan-templates`、热门目标 `GET /api/goals/popular` 与 `POST /api/goals/track`；`merge-guest` 同步迁移附件/事件/复习题/成就；新增 `uploaded_files`、`study_events`、`user_achievements`、`review_items`、`goal_popularity` 五张表并兼容旧库 `learning_projects.file_ids` 迁移；`requirements.txt` 新增 `python-multipart==0.0.20`、`pypdf==5.1.0`；`pytest -q` 160 passed、`ruff check` 通过。**下面“9 个接口 / 12 passed / 旧需求文档”等为历史记录，最新以 `docs/接口契约.md` v1.3 与 `docs/v1.3-后端与AI改造需求.md` 为准。**
+> **v1.5 最新状态（2026-12-19）**：后端已按 `docs/接口契约.md` v1.5 完成 25 个接口。相对 v1.3 新增：上传累计配额（每用户累计文件总大小 100 MB、解析文本 500,000 字符）、学习路径进度/保留期字段（`progressPercent` / `completed` / `lastAccessedAt` / `expiresAt`）、按进度阶梯的每日后台回收（软删除归档）、手动归档 `DELETE /api/projects/{id}` 与恢复 `POST /api/projects/{id}/restore`；旧库兼容新增 `learning_projects.last_accessed_at / expires_at / archived_at` 补列迁移；前端同步新增复习页面 `/review`、主导航「复习巩固」、我的路径归档与已完成浓缩卡片。`pytest -q` 165 passed、`ruff check` 通过、`npm run build` 通过。**下面旧版本状态为历史记录，最新以 `docs/接口契约.md` v1.5 为准。**
 
 > 你负责 **M2 技能课程与单元**、**M3 学习与测验进度**、持久化；跨模块工程任务「构建部署」。
 > 上游依据：`docs/接口契约.md`（对外唯一标准）、`docs/施工文档.md` 第 5 节（数据模型）。

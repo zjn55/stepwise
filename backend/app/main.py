@@ -1,6 +1,7 @@
 """FastAPI 入口。启动时自动建表（第一版不用迁移工具）。"""
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,12 +19,19 @@ from .api import (
 from .config import settings
 from .db import init_db
 from .errors import install_handlers
+from .services.recycling import recycling_loop
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
-    yield
+    task = asyncio.create_task(recycling_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(title="拾级 Stepwise API", version="0.1.0", lifespan=lifespan)

@@ -83,7 +83,7 @@ stepwise/
 │  ├─ src/api/          client.ts（唯一出入口）、types.ts、mock.ts（离线假后端）
 │  └─ src/redesign.css  云阶 Cloudstep 改版样式（含 Markdown 富文本样式）
 ├─ backend/
-│  ├─ app/api/          23 个接口（认证、文件、模板、项目、课程、复习、目标、统计、成就）
+│  ├─ app/api/          25 个接口（认证、文件、模板、项目、课程、复习、目标、统计、成就）
 │  ├─ app/services/     判分、出参、幂等锁
 │  ├─ app/ai/           提示词 → 调用 → 解析 → 校验 → 重试（fake 模式可离线）
 │  └─ tests/            pytest（含 C 组验收用例）
@@ -107,7 +107,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
-# 打开 http://127.0.0.1:8000/docs 看 23 个接口
+# 打开 http://127.0.0.1:8000/docs 看 25 个接口
 
 # 前端（终端 2）
 cd frontend
@@ -153,7 +153,7 @@ npm run dev
 | [`docs/施工文档-A-前端.md`](docs/施工文档-A-前端.md) | A 的个人施工手册（13 个任务 + 判据 + 自查；§0 说明哪些已就位） |
 | [`docs/施工文档-B-AI协议.md`](docs/施工文档-B-AI协议.md) | B 的个人施工手册（11 个任务 + 判据 + 自查） |
 | [`docs/施工文档-C-后端.md`](docs/施工文档-C-后端.md) | C 的个人施工手册（12 个任务 + 判据 + 自查） |
-| [`docs/接口契约.md`](docs/接口契约.md) | v1.3 接口契约：23 个接口的请求响应、错误码、幂等规则 |
+| [`docs/接口契约.md`](docs/接口契约.md) | v1.5 接口契约：25 个接口的请求响应、错误码、路径回收与累计上传配额规则 |
 | [`docs/前端改版与Markdown说明.md`](docs/前端改版与Markdown说明.md) | 云阶 Cloudstep 前端改版、学习日历、个人中心、Markdown 渲染与 OOM 修复说明 |
 | [`docs/模块交接与接口定义.md`](docs/模块交接与接口定义.md) | **三人交接的唯一依据**：逐接口 JSON 示例、B→C 函数签名、A→B 的 testid、文件归属、联调命令 |
 | [`docs/AI输出协议.md`](docs/AI输出协议.md) | 三段文本协议（ai-format v1.4，含 Markdown 排版与字数限制）、校验规则、提示词模板 |
@@ -165,9 +165,10 @@ npm run dev
 
 | 状态 | 内容 |
 | --- | --- |
-| 已完成 | 后端 23 接口、六表、判分、进度、幂等锁、离线演示脚本、Docker 和 CI 配置；后端测试 160 项通过 |
-| 已完成 | 前端云阶 Cloudstep 改版：首页 / 我的路径 / 技能树 / 课程页 / 学习记录 / 个人中心 / 登录页，含学习日历与 Markdown 富文本渲染 |
-| 已完成 | 认证与访客合并、文件解析、统一学习输入、技能树 / 单元 / 课堂内容生成、学习统计、成就、复习、预设模板、热门目标 |
+| 已完成 | 后端 25 接口、判分、进度、幂等锁、离线演示脚本、Docker 和 CI 配置；后端测试 165 项通过 |
+| 已完成 | 前端云阶 Cloudstep 改版：首页 / 我的路径 / 技能树 / 课程页 / 复习巩固 / 学习记录 / 个人中心 / 登录页，含学习日历、Markdown 富文本渲染与移动端适配 |
+| 已完成 | 认证与访客合并、文件解析与累计上传配额（100 MB / 500,000 字符）、统一学习输入、技能树 / 单元 / 课堂内容生成、学习统计、成就、复习、预设模板、热门目标 |
+| 已完成 | 学习路径回收：按进度阶梯设置保留期、每日后台检查、过期/手动软删除归档、已完成路径浓缩卡片 |
 | 已完成（B 部分） | AI 生成链路：三段提示词、解析器、校验器、client/service、结构化日志、Markdown 输出协议（ai-format v1.4）、字数限制与测试 |
 | 进行中 | 前后端联调回归、公网部署与答辩材料准备 |
 

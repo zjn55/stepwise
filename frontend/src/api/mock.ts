@@ -4,7 +4,9 @@
  */
 import type {
   Achievements, CreateProjectIn, LearningStats, PlanTemplate, Answer, AttemptResult, AuthSession, AuthUser, CompleteResult, Component, ComponentCompleteResult,
-  Course, Lesson, MergeGuestResult, Project, Progress, Question, SkillNode, UnitItem, UnitStatus,
+  Course, Lesson, MergeGuestResult, Project, Progress, Question,
+  ReviewAnswer, ReviewAttemptResult, ReviewQuestion, ReviewQuestionsResult,
+  SkillNode, UnitItem, UnitStatus,
 } from "./types";
 
 const seedSkillTree = (): SkillNode[] => [
@@ -174,9 +176,12 @@ export async function createProject({ userInput, templateId }: CreateProjectIn):
   const template = templates.find((t) => t.id === templateId);
   const jobDescription = [template?.description, userInput].filter(Boolean).join("\n");
   const jobTitle = template?.title ?? Array.from(jobDescription).slice(0, 24).join("");
+  const created = now();
   const project: Project = {
     id: uid("proj"), jobTitle, jobDescription, status: "ready",
-    createdAt: now(), generatedAt: now(), skillTree: { treeId: uid("tree"), nodes: seedSkillTree() },
+    createdAt: created, generatedAt: created, skillTree: { treeId: uid("tree"), nodes: seedSkillTree() },
+    progressPercent: 0, completed: false, lastAccessedAt: created,
+    expiresAt: new Date(Date.now() + 3 * 86400000).toISOString().replace(/\.\d{3}Z$/, "Z"),
   };
   projects.set(project.id, project);
   return project;
@@ -190,6 +195,12 @@ export async function getProject(projectId: string): Promise<Project> {
   const p = projects.get(projectId);
   if (!p) throw new Error("项目不存在（mock 数据只存在当前页面会话里，刷新会丢）");
   return p;
+}
+
+export async function deleteProject(projectId: string): Promise<{ ok: boolean; projectId: string }> {
+  if (!projects.has(projectId)) throw new Error("项目不存在");
+  projects.delete(projectId);
+  return { ok: true, projectId };
 }
 
 export async function createCourse(projectId: string, skillId: string): Promise<Course> {
@@ -329,6 +340,48 @@ export async function getProgress(courseId: string): Promise<Progress> {
     courseId, courseVersion: c.courseVersion, currentUnitId: c.progress.currentUnitId,
     percent: c.progress.percent,
     units: c.units.map((u) => ({ unitId: u.unitId, status: u.status, bestScore: u.bestScore })),
+  };
+}
+
+const reviewStore = new Map<string, { question: Question; unitTitle: string }>();
+const reviewAnswers = new Map<string, ReviewAnswer>();
+
+export async function getReviewQuestions(count = 5): Promise<ReviewQuestionsResult> {
+  const picked = QUESTIONS.slice(0, Math.max(1, Math.min(count, QUESTIONS.length)));
+  const items: ReviewQuestion[] = picked.map((q, i) => {
+    const reviewItemId = uid("rev");
+    reviewStore.set(reviewItemId, { question: q, unitTitle: UNIT_TITLES[i] ?? "复习单元" });
+    return {
+      reviewItemId, questionId: q.questionId, courseId: "mock_course", unitId: `u0${i + 1}`,
+      unitTitle: UNIT_TITLES[i] ?? "复习单元", type: q.type, difficulty: q.difficulty,
+      prompt: q.prompt, options: q.options, blankCount: q.blankCount, knowledgePoints: q.knowledgePoints,
+    };
+  });
+  return { items, available: QUESTIONS.length };
+}
+
+export async function submitReviewAttempt(answers: ReviewAnswer[]): Promise<ReviewAttemptResult> {
+  const results = answers.map((a) => {
+    const stored = reviewStore.get(a.reviewItemId);
+    if (!stored) throw new Error("复习题已失效，请重新抽题");
+    reviewAnswers.set(a.reviewItemId, a);
+    const q = stored.question;
+    const given = q.type === "fill_blank"
+      ? [(a.text ?? "").trim().toLowerCase().replace(/\s+/g, " ")]
+      : [...a.selectedOptionIds].sort();
+    const right = [...ANSWERS[q.questionId]].sort();
+    const correct = given.length === right.length && given.every((v, i) => v === right[i]);
+    return {
+      reviewItemId: a.reviewItemId, questionId: q.questionId, courseId: "mock_course",
+      unitId: "", unitTitle: stored.unitTitle, correct,
+      correctAnswer: ANSWERS[q.questionId], explanation: EXPLAIN[q.questionId] ?? "",
+    };
+  });
+  const correct = results.filter((r) => r.correct).length;
+  const total = results.length;
+  return {
+    total, correct, score: total ? Math.round((correct * 100) / total) : 0,
+    results, reviewedAt: now(),
   };
 }
 

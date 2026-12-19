@@ -21,11 +21,65 @@ from ..schemas import (
 )
 
 
-def project_out(p: Project) -> ProjectOut:
+def project_progress(db: Session, p: Project) -> tuple[int, bool]:
+    """返回学习路径的 (进度百分比 0—100, 是否全部技能已完成)。
+
+    进度按技能树中的叶技能加权：每个已开始技能贡献「已完成单元数 / 总单元数」，
+    再除以技能总数。全部技能的全部单元都完成才算路径完成。
+    """
+    if not p.skill_tree_parsed:
+        return 0, False
+    try:
+        tree = SkillTreeDoc.model_validate_json(p.skill_tree_parsed)
+    except Exception:  # noqa: BLE001 - 旧坏缓存不影响列表读取
+        return 0, False
+    skill_ids: list[str] = []
+    for node in tree.flat():
+        if node.kind == "skill" and node.id not in skill_ids:
+            skill_ids.append(node.id)
+    if not skill_ids:
+        return 0, False
+
+    latest: dict[str, Course] = {}
+    for course in db.query(Course).filter(Course.project_id == p.id).all():
+        current = latest.get(course.skill_id)
+        if current is None or (course.course_version or 0) > (
+            current.course_version or 0
+        ):
+            latest[course.skill_id] = course
+
+    fraction_sum = 0.0
+    completed_skills = 0
+    for skill_id in skill_ids:
+        course = latest.get(skill_id)
+        if course is None:
+            continue
+        try:
+            units = plan_of(course).units
+        except Exception:  # noqa: BLE001
+            continue
+        if not units:
+            continue
+        rows = progress_rows(db, course)
+        done = sum(
+            1
+            for u in units
+            if rows.get(u.unit_id) and rows[u.unit_id].status == "completed"
+        )
+        fraction_sum += done / len(units)
+        if done == len(units):
+            completed_skills += 1
+
+    percent = max(0, min(100, round(fraction_sum * 100 / len(skill_ids))))
+    return percent, completed_skills == len(skill_ids)
+
+
+def project_out(db: Session, p: Project) -> ProjectOut:
     tree = None
     if p.skill_tree_parsed:
         doc = SkillTreeDoc.model_validate_json(p.skill_tree_parsed)
         tree = SkillTreeOut(tree_id=doc.tree_id, nodes=[_node(n) for n in doc.nodes])
+    percent, completed = project_progress(db, p)
     return ProjectOut(
         id=p.id,
         job_title=p.job_title,
@@ -34,6 +88,10 @@ def project_out(p: Project) -> ProjectOut:
         created_at=p.created_at,
         generated_at=p.created_at,
         skill_tree=tree,
+        progress_percent=percent,
+        completed=completed,
+        last_accessed_at=p.last_accessed_at,
+        expires_at=p.expires_at,
     )
 
 

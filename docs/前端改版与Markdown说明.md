@@ -1,7 +1,7 @@
 # 拾级 · 前端改版与 Markdown 渲染说明
 
-> 适用范围：`frontend/**` 云阶 Cloudstep 改版、学习日历、个人中心、Markdown 教程渲染，以及 `ai-format v1.4` 课堂内容格式约定。
-> 相关文档：`docs/接口契约.md`（v1.3，23 个接口）、`docs/AI输出协议.md`（v1.4，课堂正文与字数限制）。
+> 适用范围：`frontend/**` 云阶 Cloudstep 改版、学习日历、个人中心、复习页面、学习路径回收展示、Markdown 教程渲染，以及 `ai-format v1.4` 课堂内容格式约定。
+> 相关文档：`docs/接口契约.md`（v1.5，25 个接口）、`docs/AI输出协议.md`（v1.4，课堂正文与字数限制）。
 
 ---
 
@@ -91,8 +91,27 @@
 - `cd frontend && npm run build` 通过（`tsc --noEmit && vite build`）
 - `cd backend && .\.venv\Scripts\python.exe -m pytest -q`：160 passed, 1 warning
 
-## 7. 相关文件清单
+## 7. v1.5 前端新增：复习页面与路径回收展示
 
-- 前端：`src/redesign.css`、`src/components/{RichBody,StudyCalendar,Layout}.tsx`、`src/pages/{ProfilePage,HistoryPage,PathsPage,JobPage,SkillTreePage,CoursePage,LoginPage}.tsx`、`src/api/{types,client,mock}.ts`、`src/App.tsx`、`src/main.tsx`
-- 后端 / AI：`app/ai/{prompts,validators,fake}.py`、`tests/{test_ai_validators,test_v13_features}.py`
-- 文档：`docs/AI输出协议.md`、`README.md`、`docs/施工文档-A-前端.md`、本文档
+- **复习页面 `/review`**（`pages/ReviewPage.tsx`）：主导航新增「复习巩固」入口；调用 `GET /api/review/questions?count=5|10|20` 抽题，支持逐题作答（单选/多选/填空）、上一题/下一题切换、全部作答后调用 `POST /api/review/attempts` 提交；结果页展示得分、答对题数、逐题对错、你的答案、正确答案与解析，并可「再练一组」；没有已完成单元时显示空状态引导。`api/{types,client,mock}.ts` 补充了复习类型与离线 mock。
+- **我的路径回收展示**（`pages/PathsPage.tsx`）：改用后端返回的 `progressPercent` / `completed` / `expiresAt`；未完成路径卡片底部展示保留期提示（如「保留 7 天，回来学可续期」）与「归档路径」按钮（确认后调用 `DELETE /api/projects/{id}`，软删除归档）；已完成路径单独放在「已完成的路径」区域，以浓缩卡片展示（✓ 图标、技能数、100%、创建日期），点击仍可进入技能树回顾。
+- **样式**（`redesign.css` 末尾）：新增 `.path-card-wrap`、`.path-card-tools`、`.completed-paths`、`.completed-path-grid`、`.review-*` 等类，并补充 760px 以下移动端单列/按钮自适应。
+- **后端联动**：`ProjectOut` 增加生命周期字段；访问路径（`GET /api/projects/{id}`、课程/课堂/组件/交卷/完成单元/进度）刷新保留期；每日 03:00 UTC 后台任务归档过期未完成路径；新增归档与恢复接口。
+- **验收入口（v1.5）**：`pytest -q` 165 passed；`npm run build` 通过（55 modules transformed）。
+
+## 8. v1.5 移动端适配（360px / 390px）
+
+`redesign.css` 末尾的「移动端最终适配（v1.5）」在原有 ≤760px 抽屉侧栏基础上补齐手机宽度细节：
+
+- **我的路径**：≤980px 起路径卡片改为单列占满屏宽，避免 `.paths-page .path-cards` 特异性压过旧媒体查询导致卡片只占半屏。
+- **技能树**：≤760px 隐藏横向 SVG 连线画布，学习顺序改为单列纵向卡片 + 「↓」步骤箭头；覆盖 `.graph-col-stack .skill-card` 的 `flex-basis: 320px`，卡片按内容自适应高度，不再出现大块空白。
+- **复习页面**：题面解析改用 `RichBody` 渲染（行内代码正确显示为代码块样式）；选项按钮至少 48px 高，结果页得分环与解析卡片紧凑排布。
+- **移动端顶部栏与弹窗**：顶部栏 sticky 固定并带阴影，汉堡按钮 40×40；学习日历弹窗在手机上最大高度 92dvh、内部滚动，宽度自适应并保留 10px 外边距。
+- **登录页**：≤760px 将 `.auth-page::before` 装饰层 `inset` 收回为 0，消除移动端布局视口被撑宽的问题。
+- **验证**：Playwright 在 390×844 与 360×844 两档宽度走通 首页→技能树→课程→我的路径→复习→复习结果→学习记录→个人中心，以及抽屉导航、学习日历弹窗；所有页面 `scrollWidth == innerWidth`、无横向溢出、无 JS 报错；`npm run build` 通过。
+
+## 9. 相关文件清单
+
+- 前端：`src/redesign.css`、`src/components/{RichBody,StudyCalendar,Layout}.tsx`、`src/pages/{ProfilePage,HistoryPage,PathsPage,ReviewPage,JobPage,SkillTreePage,CoursePage,LoginPage}.tsx`、`src/api/{types,client,mock}.ts`、`src/App.tsx`、`src/main.tsx`
+- 后端 / AI：`app/ai/{prompts,validators,fake}.py`、`app/services/recycling.py`、`tests/{test_ai_validators,test_v13_features,test_v15_features}.py`
+- 文档：`docs/AI输出协议.md`、`docs/接口契约.md`、`README.md`、`docs/施工文档-A-前端.md`、本文档

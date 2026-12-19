@@ -36,6 +36,7 @@ from ..services.readers import (
     plan_of,
     progress_rows,
 )
+from ..services.recycling import touch_project
 from ..services.utils import new_id
 from .deps import require_user
 
@@ -44,7 +45,7 @@ router = APIRouter(prefix="/api", tags=["courses"])
 
 def _get_project(db: Session, user_id: str, project_id: str) -> Project:
     project = db.get(Project, project_id)
-    if project is None or project.user_id != user_id:
+    if project is None or project.user_id != user_id or project.archived_at:
         raise not_found("项目")
     return project
 
@@ -147,6 +148,7 @@ async def create_course(
         .first()
     )
     if existing and not regenerate:
+        touch_project(db, project, commit=True)
         return course_out(db, existing)  # 已有就复用，不重新规划
 
     key = f"course:{project_id}:{skill_id}"
@@ -162,6 +164,7 @@ async def create_course(
         )
         db.commit()
         db.refresh(course)
+    touch_project(db, project, commit=True)
     return course_out(db, course)
 
 
@@ -169,7 +172,10 @@ async def create_course(
 def get_course(
     course_id: str, user_id: str = Depends(require_user), db: Session = Depends(get_db)
 ):
-    return course_out(db, _get_course(db, user_id, course_id))
+    course = _get_course(db, user_id, course_id)
+    project = _get_project(db, user_id, course.project_id)
+    touch_project(db, project, commit=True)
+    return course_out(db, course)
 
 
 # ---------- 3.5 读取或生成单元流水线文档 ----------
@@ -188,16 +194,17 @@ async def get_or_create_lesson(
     db: Session = Depends(get_db),
 ):
     course = _get_course(db, user_id, course_id)
+    project = _get_project(db, user_id, course.project_id)
     unit = _unit(plan_of(course), unit_id)
     states = load_states(progress_rows(db, course).get(unit_id))
 
     existing = _latest_lesson(db, course_id, unit_id)
     if existing and not (body and body.regenerate):
+        touch_project(db, project, commit=True)
         return lesson_out(existing, states)  # 已生成过 → 不调 AI
 
     key = f"lesson:{course_id}:{unit_id}"
     async with generation(key):
-        project = _get_project(db, user_id, course.project_id)
         context = build_learning_context(db, project)
         db.commit()
         doc = await generate_unit_lesson(
@@ -208,6 +215,7 @@ async def get_or_create_lesson(
         )
         db.commit()
         db.refresh(row)
+    touch_project(db, project, commit=True)
     return lesson_out(row, states)
 
 
@@ -253,6 +261,8 @@ def complete_component(
             {"courseId": course_id, "unitId": unit_id, "componentId": component_id},
         )
     db.commit()
+    project = _get_project(db, user_id, course.project_id)
+    touch_project(db, project, commit=True)
     return ComponentCompleteOut(
         component_id=component_id,
         state="completed",
@@ -319,6 +329,9 @@ def submit_attempts(
         {"score": score, "passed": passed, "courseId": course_id, "unitId": unit_id},
     )
     db.commit()
+    touch_project(
+        db, _get_project(db, user_id, course.project_id), commit=True
+    )
 
     return AttemptOut(
         unit_id=unit_id,
@@ -384,6 +397,9 @@ def complete_unit(
             {"courseId": course_id, "unitId": unit_id},
         )
     db.commit()
+    touch_project(
+        db, _get_project(db, user_id, course.project_id), commit=True
+    )
 
     prog = course_progress(db, course)
     return CompleteOut(
@@ -406,6 +422,9 @@ def get_progress(
     course_id: str, user_id: str = Depends(require_user), db: Session = Depends(get_db)
 ):
     course = _get_course(db, user_id, course_id)
+    touch_project(
+        db, _get_project(db, user_id, course.project_id), commit=True
+    )
     rows = progress_rows(db, course)
     units = [
         ProgressUnitOut(

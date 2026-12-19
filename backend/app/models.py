@@ -53,6 +53,10 @@ class Project(Base):
     skill_tree_parsed = Column(Text)  # 解析后的 JSON
     status = Column(String, nullable=False, default="planning")  # planning|ready|failed
     created_at = Column(String, nullable=False, default=now)
+    # 学习路径生命周期：最近访问、按进度计算的过期时间、软删除归档时间
+    last_accessed_at = Column(String)
+    expires_at = Column(String)
+    archived_at = Column(String)
 
 
 class Course(Base):

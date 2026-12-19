@@ -15,6 +15,7 @@ const paths = {
   menu: "M3 6h18M3 12h18M3 18h18",
   go: "M9 5l7 7-7 7",
   sun: "M12 2v3M2 12h3M19 12h3M4 4l3 3M17 7l3-3M6 17a7 7 0 1 1 12 0M2 17h20M6 21h12",
+  review: "M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M18 4v5h-5M6 20v-5h5",
 };
 export function Icon({ name }: { name: keyof typeof paths }) {
   return (

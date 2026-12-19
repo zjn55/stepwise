@@ -24,6 +24,9 @@ import type {
   MergeGuestResult,
   Project,
   Progress,
+  ReviewAnswer,
+  ReviewAttemptResult,
+  ReviewQuestionsResult,
 } from "./types";
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
@@ -159,6 +162,11 @@ export const listProjects = (): Promise<Project[]> => USE_MOCK ? mock.listProjec
 export const getProject = (projectId: string): Promise<Project> =>
   USE_MOCK ? mock.getProject(projectId) : call<Project>(`/api/projects/${projectId}`);
 
+export const deleteProject = (projectId: string): Promise<{ ok: boolean; projectId: string }> =>
+  USE_MOCK
+    ? mock.deleteProject(projectId)
+    : call<{ ok: boolean; projectId: string }>(`/api/projects/${projectId}`, { method: "DELETE" });
+
 export const createCourse = (projectId: string, skillId: string): Promise<Course> => {
   const run = USE_MOCK
     ? mock.createCourse(projectId, skillId)
@@ -202,5 +210,17 @@ export const getLearningStats = (): Promise<LearningStats> =>
 
 export const getAchievements = (): Promise<Achievements> =>
   USE_MOCK ? mock.mockAchievements() : call<Achievements>("/api/achievements");
+
+// ---------- 复习 ----------
+
+export const getReviewQuestions = (count = 5): Promise<ReviewQuestionsResult> =>
+  USE_MOCK
+    ? mock.getReviewQuestions(count)
+    : call<ReviewQuestionsResult>(`/api/review/questions?count=${count}`);
+
+export const submitReviewAttempt = (answers: ReviewAnswer[]): Promise<ReviewAttemptResult> =>
+  USE_MOCK
+    ? mock.submitReviewAttempt(answers)
+    : post<ReviewAttemptResult>("/api/review/attempts", { answers });
 
 export type { Achievement };

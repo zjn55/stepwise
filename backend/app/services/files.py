@@ -15,6 +15,7 @@ from xml.etree import ElementTree as ET
 
 from fastapi import UploadFile
 from pypdf import PdfReader
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..ai.models import AttachmentText
@@ -26,6 +27,8 @@ from .utils import new_id
 
 MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_TEXT_CHARS = 50_000
+MAX_USER_TOTAL_BYTES = 100 * 1024 * 1024  # 每用户累计上传总大小 100 MB
+MAX_USER_TOTAL_TEXT_CHARS = 500_000  # 每用户累计解析文本 500,000 字符
 ALLOWED_EXTENSIONS = {".txt", ".docx", ".pdf"}
 
 
@@ -134,12 +137,48 @@ async def store_upload(db: Session, user_id: str, upload: UploadFile) -> Uploade
             "文件内容为空，无法解析",
             {"reason": "FILE_UNREADABLE"},
         )
+    used_bytes = (
+        db.query(func.coalesce(func.sum(UploadedFile.size), 0))
+        .filter(UploadedFile.user_id == user_id)
+        .scalar()
+        or 0
+    )
+    if used_bytes + len(data) > MAX_USER_TOTAL_BYTES:
+        raise ApiError(
+            "VALIDATION_FAILED",
+            422,
+            "上传空间已满：累计上传文件总大小不能超过 100 MB",
+            {
+                "reason": "FILE_QUOTA_EXCEEDED",
+                "quotaBytes": MAX_USER_TOTAL_BYTES,
+                "usedBytes": int(used_bytes),
+                "fileBytes": len(data),
+            },
+        )
     try:
         text = extract_text(name, data)
     except FileParseError as exc:
         raise ApiError(
             "FILE_PARSE_FAILED", 422, str(exc), {"reason": "FILE_UNREADABLE"}
         ) from None
+    used_text = (
+        db.query(func.coalesce(func.sum(UploadedFile.text_length), 0))
+        .filter(UploadedFile.user_id == user_id)
+        .scalar()
+        or 0
+    )
+    if used_text + len(text) > MAX_USER_TOTAL_TEXT_CHARS:
+        raise ApiError(
+            "VALIDATION_FAILED",
+            422,
+            "上传空间已满：累计解析文本不能超过 500,000 字符",
+            {
+                "reason": "FILE_TEXT_QUOTA_EXCEEDED",
+                "quotaChars": MAX_USER_TOTAL_TEXT_CHARS,
+                "usedChars": int(used_text),
+                "fileChars": len(text),
+            },
+        )
 
     row = UploadedFile(
         id=new_id("file"),

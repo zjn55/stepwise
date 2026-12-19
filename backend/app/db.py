@@ -60,6 +60,12 @@ def init_db() -> None:
             conn.exec_driver_sql(
                 "ALTER TABLE learning_projects ADD COLUMN file_ids TEXT"
             )
+        # 学习路径回收：旧表补充生命周期字段
+        for column in ("last_accessed_at", "expires_at", "archived_at"):
+            if column not in project_columns:
+                conn.exec_driver_sql(
+                    f"ALTER TABLE learning_projects ADD COLUMN {column} TEXT"
+                )
 
 
 def get_db():

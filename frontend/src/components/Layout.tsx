@@ -145,6 +145,7 @@ export default function Layout({ user, children }: { user: AuthUser | null; chil
   const links = [
     ["/", "home", "学习首页", atHome],
     ["/paths", "map", "我的路径", atPaths || onTree || pathname.startsWith("/courses/")],
+    ["/review", "review", "复习巩固", pathname === "/review"],
     ["/history", "clock", "学习记录", pathname === "/history"],
   ] as const;
   return (

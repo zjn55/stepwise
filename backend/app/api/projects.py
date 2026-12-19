@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from ..ai.service import generate_skill_tree
 from ..db import get_db
 from ..errors import ApiError, not_found
-from ..models import Project
-from ..schemas import CreateProjectIn, ProjectOut
+from ..models import Project, now
+from ..schemas import CreateProjectIn, ProjectDeleteOut, ProjectOut
 from ..services.analytics import record_event, track_goal
 from ..services.files import (
     attachments_from_files,
@@ -19,6 +19,7 @@ from ..services.files import (
 from ..services.locks import generation
 from ..services.plan_templates import get_plan_template
 from ..services.readers import project_out
+from ..services.recycling import ensure_project_lifecycle, touch_project
 from ..services.utils import new_id
 from .deps import require_user
 
@@ -85,6 +86,7 @@ async def _create_project(db: Session, user_id: str, body: CreateProjectIn):
         status="ready",
     )
     db.add(project)
+    touch_project(db, project)
     detail = {"templateId": body.template_id} if body.template_id else {}
     record_event(db, user_id, "project_created", project.id, title, detail)
     track_goal(
@@ -94,17 +96,21 @@ async def _create_project(db: Session, user_id: str, body: CreateProjectIn):
     )
     db.commit()
     db.refresh(project)
-    return project_out(project)
+    return project_out(db, project)
 
 
-@router.get("", response_model=list[ProjectOut], summary="按创建时间倒序读取我的项目")
+@router.get("", response_model=list[ProjectOut], summary="按创建时间倒序读取我的项目（不含已归档）")
 def list_projects(user_id: str = Depends(require_user), db: Session = Depends(get_db)):
     projects = (
         db.query(Project)
-        .filter(Project.user_id == user_id)
+        .filter(Project.user_id == user_id, Project.archived_at.is_(None))
         .order_by(Project.created_at.desc(), Project.id.desc())
+        .all()
     )
-    return [project_out(project) for project in projects]
+    for project in projects:
+        ensure_project_lifecycle(db, project)
+    db.commit()
+    return [project_out(db, project) for project in projects]
 
 
 @router.get(
@@ -114,6 +120,35 @@ def get_project(
     project_id: str, user_id: str = Depends(require_user), db: Session = Depends(get_db)
 ):
     project = db.get(Project, project_id)
-    if project is None or project.user_id != user_id:
+    if project is None or project.user_id != user_id or project.archived_at:
         raise not_found("项目")
-    return project_out(project)
+    touch_project(db, project, commit=True)
+    return project_out(db, project)
+
+
+@router.delete(
+    "/{project_id}", response_model=ProjectDeleteOut, summary="删除学习路径（软删除归档）"
+)
+def delete_project(
+    project_id: str, user_id: str = Depends(require_user), db: Session = Depends(get_db)
+):
+    project = db.get(Project, project_id)
+    if project is None or project.user_id != user_id or project.archived_at:
+        raise not_found("项目")
+    project.archived_at = now()
+    db.commit()
+    return ProjectDeleteOut(ok=True, project_id=project.id)
+
+
+@router.post(
+    "/{project_id}/restore", response_model=ProjectOut, summary="恢复已归档的学习路径"
+)
+def restore_project(
+    project_id: str, user_id: str = Depends(require_user), db: Session = Depends(get_db)
+):
+    project = db.get(Project, project_id)
+    if project is None or project.user_id != user_id or not project.archived_at:
+        raise not_found("已归档项目")
+    project.archived_at = None
+    touch_project(db, project, commit=True)
+    return project_out(db, project)

@@ -269,6 +269,15 @@ class ProjectOut(CamelModel):
     created_at: str
     generated_at: str | None = None
     skill_tree: SkillTreeOut | None = None
+    progress_percent: int = 0
+    completed: bool = False
+    last_accessed_at: str | None = None
+    expires_at: str | None = None
+
+
+class ProjectDeleteOut(CamelModel):
+    ok: bool = True
+    project_id: str
 
 
 class CourseProgressOut(CamelModel):

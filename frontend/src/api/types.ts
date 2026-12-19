@@ -55,6 +55,10 @@ export interface Project {
   createdAt: string;
   generatedAt: string | null;
   skillTree: SkillTree | null;
+  progressPercent: number;
+  completed: boolean;
+  lastAccessedAt: string | null;
+  expiresAt: string | null;
 }
 
 export interface CourseProgress {
@@ -236,6 +240,50 @@ export interface Achievements {
   unlockedCount: number;
   totalCount: number;
   items: Achievement[];
+}
+
+export interface ReviewQuestion {
+  reviewItemId: string;
+  questionId: string;
+  courseId: string;
+  unitId: string;
+  unitTitle: string;
+  type: QuestionType;
+  difficulty: string;
+  prompt: string;
+  options: Option[];
+  blankCount: number;
+  knowledgePoints: string[];
+}
+
+export interface ReviewQuestionsResult {
+  items: ReviewQuestion[];
+  available: number;
+}
+
+export interface ReviewAnswer {
+  reviewItemId: string;
+  selectedOptionIds: string[];
+  text: string;
+}
+
+export interface ReviewResult {
+  reviewItemId: string;
+  questionId: string;
+  courseId: string;
+  unitId: string;
+  unitTitle: string;
+  correct: boolean;
+  correctAnswer: string[];
+  explanation: string;
+}
+
+export interface ReviewAttemptResult {
+  total: number;
+  correct: number;
+  score: number;
+  results: ReviewResult[];
+  reviewedAt: string;
 }
 
 export interface ApiErrorBody {
