@@ -312,6 +312,7 @@ export async function completeUnit(courseId: string, unitId: string): Promise<Co
     throw new Error("还有必做内容没看完");
   }
   const unit = course.units.find((u) => u.unitId === unitId)!;
+  const previous = await mockAchievements();
   unit.status = "completed";
   unit.bestScore = scores.get(key(courseId, unitId)) ?? null;
   const refreshed = refresh(course);
@@ -319,6 +320,7 @@ export async function completeUnit(courseId: string, unitId: string): Promise<Co
     unitId, unitStatus: "completed", completedAt: now(),
     nextUnitId: refreshed.progress.currentUnitId,
     courseProgress: refreshed.progress,
+    unlockedTitles: (await mockAchievements()).items.filter(a=>a.unlocked && !previous.items.some(b=>b.id===a.id && b.unlocked)).map(a=>a.title),
     skillCompleted: refreshed.progress.completedUnits === refreshed.progress.totalUnits,
   };
 }
@@ -334,29 +336,40 @@ export async function getProgress(courseId: string): Promise<Progress> {
 
 export async function mockLearningStats(): Promise<LearningStats> {
   return {
-    projects: projects.size, courses: courses.size, skillsTotal: 5, skillsCompleted: 1,
-    unitsTotal: 9, unitsCompleted: 3, estimatedMinutes: 65, quizAttempts: 2, averageQuizScore: 92,
+    projects: projects.size, courses: courses.size, skillsTotal: courses.size,
+    skillsCompleted: [...courses.values()].filter(c=>c.units.length && c.units.every(u=>u.status==="completed")).length,
+    unitsTotal: [...courses.values()].reduce((n,c)=>n+c.units.length,0), unitsCompleted: [...courses.values()].reduce((n,c)=>n+c.progress.completedUnits,0), estimatedMinutes: 65, quizAttempts: 2, averageQuizScore: 92,
     reviewAttempts: 0, averageReviewScore: null, activeDays: 2, currentStreakDays: 2,
     longestStreakDays: 2, lastStudiedAt: now(), recentEvents: [],
   };
 }
 
+const earnedAt = new Map<string,string>();
 export async function mockAchievements(): Promise<Achievements> {
-  const items = [
-    ["first_project", "迈出第一步", "创建第一个学习目标", "🌱", true, 1, 1],
-    ["first_unit", "首个单元", "完成第一个学习单元", "🪜", true, 1, 1],
-    ["first_skill", "技能达成", "学完一个技能的全部单元", "🏅", false, 1, 3],
-    ["perfect_quiz", "满分小测", "单元小测拿到 100 分", "💯", true, 1, 1],
-    ["streak_3", "连续 3 天", "连续学习 3 天", "🔥", false, 2, 3],
-    ["active_5", "坚持 5 天", "累计 5 天有学习记录", "📚", false, 2, 5],
-  ] as const;
-  return {
-    unlockedCount: items.filter((x) => x[4]).length,
-    totalCount: items.length,
-    items: items.map(([id, title, description, icon, unlocked, progress, target]) => ({
-      id, title, description, icon, unlocked, unlockedAt: unlocked ? now() : null, progress, target,
-    })),
-  };
+  const stats = await mockLearningStats();
+  const definitions: [string,string,string,string,number,number][] = [
+    ["first_project","迈出第一步","创建第一个学习项目","🌱",stats.projects,1],
+    ["perfect_quiz","满分小测","小测拿到 100 分","💯",Number([...scores.values()].includes(100)),1],
+    ["streak_3","三日不断","连续学习 3 天","🔥",stats.longestStreakDays,3],
+    ["active_5","学习习惯初养成","累计学习 5 天","📚",stats.activeDays,5],
+    ["review_first","温故知新","完成第一次复习","🔁",stats.reviewAttempts,1],
+  ];
+  for (const [kind,values,titles] of [
+    ["units",[1,3,5,10,20,50,100],["第一级台阶","步履渐稳","初见山色","十级攀登","穿越山脊","漫步云端","百级登峰"]],
+    ["skills",[1,3,5,10],["掌握一技","三峰并立","连越五峰","群峰在望"]]
+  ] as const) {
+    const unit = kind==="units";
+    values.forEach((target,i)=>definitions.push([
+      i===0?(unit?"first_unit":"first_skill"):`${kind}_${target}`, titles[i],
+      `累计完成 ${target} ${unit?"个学习单元":"项技能"}`,unit?"🪜":"🏅",
+      unit?stats.unitsCompleted:stats.skillsCompleted,target
+    ]));
+  }
+  const items = definitions.map(([id,title,description,icon,value,target])=>{
+    if(value>=target && !earnedAt.has(id)) earnedAt.set(id,now());
+    return {id,title,description,icon,progress:Math.min(value,target),target,unlocked:earnedAt.has(id),unlockedAt:earnedAt.get(id)??null};
+  });
+  return {items,totalCount:items.length,unlockedCount:items.filter(a=>a.unlocked).length};
 }
 
 function markInProgress(courseId: string, unitId: string) {

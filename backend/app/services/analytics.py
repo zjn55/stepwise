@@ -6,6 +6,8 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from ..ai.models import SkillTreeDoc
@@ -175,6 +177,37 @@ def _streaks(dates: list[date]) -> tuple[int, int]:
     return current, longest
 
 
+def _completion_counts(db: Session, courses: list[Course]) -> tuple[int, int, int, int]:
+    units_total = 0
+    units_completed = 0
+    estimated_minutes = 0
+    skills_completed = 0
+    rows_by_course = {}
+    if courses:
+        for row in db.query(UnitProgress).filter(
+            UnitProgress.course_id.in_([c.id for c in courses])
+        ):
+            rows_by_course.setdefault(row.course_id, {})[row.unit_id] = row
+    for course in courses:
+        try:
+            units = sorted(plan_of(course).units, key=lambda u: u.order)
+        except Exception:  # noqa: BLE001
+            units = []
+        rows = rows_by_course.get(course.id, {})
+        units_total += len(units)
+        done_units = [
+            u
+            for u in units
+            if rows.get(u.unit_id) and rows[u.unit_id].status == "completed"
+        ]
+        units_completed += len(done_units)
+        estimated_minutes += sum(u.estimated_minutes for u in done_units)
+        if units and len(done_units) == len(units):
+            skills_completed += 1
+
+    return units_total, units_completed, skills_completed, estimated_minutes
+
+
 def _compute(db: Session, user_id: str) -> tuple[LearningStatsOut, dict[str, int]]:
     projects = db.query(Project).filter(Project.user_id == user_id).all()
     project_ids = [p.id for p in projects]
@@ -190,31 +223,9 @@ def _compute(db: Session, user_id: str) -> tuple[LearningStatsOut, dict[str, int
         skills_total += sum(1 for n in tree.flat() if n.kind == "skill")
 
     courses = _latest_courses(db, project_ids)
-    units_total = 0
-    units_completed = 0
-    estimated_minutes = 0
-    skills_completed = 0
-    for course in courses:
-        try:
-            units = sorted(plan_of(course).units, key=lambda u: u.order)
-        except Exception:  # noqa: BLE001
-            units = []
-        rows = {
-            r.unit_id: r
-            for r in db.query(UnitProgress)
-            .filter(UnitProgress.course_id == course.id)
-            .all()
-        }
-        units_total += len(units)
-        done_units = [
-            u
-            for u in units
-            if rows.get(u.unit_id) and rows[u.unit_id].status == "completed"
-        ]
-        units_completed += len(done_units)
-        estimated_minutes += sum(u.estimated_minutes for u in done_units)
-        if units and len(done_units) == len(units):
-            skills_completed += 1
+    units_total, units_completed, skills_completed, estimated_minutes = (
+        _completion_counts(db, courses)
+    )
 
     events = (
         db.query(StudyEvent)
@@ -361,30 +372,113 @@ ACHIEVEMENTS: list[dict] = [
         "metric": "review_attempts",
         "target": 1,
     },
+    {
+        "id": "units_3",
+        "title": "步履渐稳",
+        "description": "累计完成 3 个学习单元",
+        "icon": "🥾",
+        "metric": "units_completed",
+        "target": 3,
+    },
+    {
+        "id": "units_5",
+        "title": "初见山色",
+        "description": "累计完成 5 个学习单元",
+        "icon": "🌄",
+        "metric": "units_completed",
+        "target": 5,
+    },
+    {
+        "id": "units_20",
+        "title": "穿越山脊",
+        "description": "累计完成 20 个学习单元",
+        "icon": "⛰️",
+        "metric": "units_completed",
+        "target": 20,
+    },
+    {
+        "id": "units_50",
+        "title": "漫步云端",
+        "description": "累计完成 50 个学习单元",
+        "icon": "☁️",
+        "metric": "units_completed",
+        "target": 50,
+    },
+    {
+        "id": "units_100",
+        "title": "百级登峰",
+        "description": "累计完成 100 个学习单元",
+        "icon": "🏆",
+        "metric": "units_completed",
+        "target": 100,
+    },
+    {
+        "id": "skills_3",
+        "title": "三峰并立",
+        "description": "累计完成 3 项技能",
+        "icon": "🏔️",
+        "metric": "skills_completed",
+        "target": 3,
+    },
+    {
+        "id": "skills_5",
+        "title": "连越五峰",
+        "description": "累计完成 5 项技能",
+        "icon": "🚩",
+        "metric": "skills_completed",
+        "target": 5,
+    },
+    {
+        "id": "skills_10",
+        "title": "群峰在望",
+        "description": "累计完成 10 项技能",
+        "icon": "👑",
+        "metric": "skills_completed",
+        "target": 10,
+    },
 ]
 
 
-def evaluate_achievements(db: Session, user_id: str) -> AchievementsOut:
-    """根据当前统计评估成就，首次达成的写入 user_achievements 并返回完整列表。"""
-    _, metrics = _compute(db, user_id)
-    rows = db.query(UserAchievement).filter(UserAchievement.user_id == user_id).all()
-    existing = {row.achievement_id: row for row in rows}
-    changed = False
+def _unlock(db: Session, user_id: str, metrics: dict[str, int]) -> list[str]:
+    """在调用方事务中只记录首次达标，重复或并发请求不覆盖时间。"""
+    eligible = [d for d in ACHIEVEMENTS if metrics.get(d["metric"], 0) >= d["target"]]
+    if not eligible:
+        return []
+    insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     timestamp = now()
-    for defn in ACHIEVEMENTS:
-        current = metrics.get(defn["metric"], 0)
-        if current >= defn["target"] and defn["id"] not in existing:
-            row = UserAchievement(
-                user_id=user_id,
-                achievement_id=defn["id"],
-                unlocked_at=timestamp,
-            )
-            db.add(row)
-            existing[defn["id"]] = row
-            changed = True
-    if changed:
-        db.commit()
+    stmt = (
+        insert(UserAchievement)
+        .values(
+            [
+                dict(user_id=user_id, achievement_id=d["id"], unlocked_at=timestamp)
+                for d in eligible
+            ]
+        )
+        .on_conflict_do_nothing()
+        .returning(UserAchievement.achievement_id)
+    )
+    added = set(db.scalars(stmt))
+    return [d["title"] for d in eligible if d["id"] in added]
 
+
+def unlock_completion(db: Session, user_id: str) -> list[str]:
+    db.flush()
+    _, units, skills, _ = _completion_counts(db, latest_courses_for_user(db, user_id))
+    return _unlock(db, user_id, {"units_completed": units, "skills_completed": skills})
+
+
+def evaluate_achievements(db: Session, user_id: str) -> AchievementsOut:
+    """读取时也为升级前的学习进度补发成就。"""
+    _, metrics = _compute(db, user_id)
+    rows = db.query(UserAchievement).filter(UserAchievement.user_id == user_id)
+    existing = {row.achievement_id: row for row in rows}
+    if any(
+        d["id"] not in existing and metrics.get(d["metric"], 0) >= d["target"]
+        for d in ACHIEVEMENTS
+    ):
+        _unlock(db, user_id, metrics)
+        db.commit()
+        existing = {row.achievement_id: row for row in rows}
     items: list[AchievementOut] = []
     for defn in ACHIEVEMENTS:
         unlocked_row = existing.get(defn["id"])

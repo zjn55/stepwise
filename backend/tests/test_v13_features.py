@@ -376,7 +376,7 @@ def test_learning_stats_and_achievements(client, headers):
     assert {"project_created", "unit_completed", "quiz_submitted"} <= set(kinds)
 
     achievements = client.get("/api/achievements", headers=headers).json()
-    assert achievements["totalCount"] == 8
+    assert achievements["totalCount"] == 16
     by_id = {item["id"]: item for item in achievements["items"]}
     assert by_id["first_project"]["unlocked"] is True
     assert by_id["first_unit"]["unlocked"] is True
@@ -567,3 +567,22 @@ def test_legacy_projects_table_gets_file_ids_column(monkeypatch):
         col["name"] for col in inspect(legacy_engine).get_columns("learning_projects")
     }
     assert "file_ids" in cols
+
+
+def test_completion_milestones(client, headers):
+    for n in range(1, 6):
+        _, course, unit = _finish_first_unit(client, headers)
+        retry = client.post(
+            f"/api/courses/{course['id']}/units/{unit}/complete", headers=headers
+        )
+        assert retry.json()["unlockedTitles"] == []
+        items = client.get("/api/achievements", headers=headers).json()["items"]
+        milestones = {i["id"]: i for i in items}
+        for target in [3, 5, 10, 20, 50, 100]:
+            badge = milestones[f"units_{target}"]
+            assert badge["progress"] == min(n, target)
+            assert badge["unlocked"] == (n >= target)
+        if n == 3:
+            first_time = milestones["units_3"]["unlockedAt"]
+    assert milestones["units_3"]["unlockedAt"] == first_time
+    assert milestones["skills_3"]["progress"] == 0

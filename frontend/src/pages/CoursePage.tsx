@@ -37,6 +37,7 @@ export default function CoursePage() {
   const [actionErr, setActionErr] = useState("");
   const [lockedNotice, setLockedNotice] = useState("");
   const [finishing, setFinishing] = useState(false);
+  const [earned, setEarned] = useState<string[]>([]);
   const [finishedMsg, setFinishedMsg] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
   const readPromisesRef = useRef<Map<string, Promise<void>>>(new Map());
@@ -237,6 +238,7 @@ export default function CoursePage() {
           : prev,
       );
       const res = await completeUnit(courseId, selectedUnitId);
+      setEarned(res.unlockedTitles ?? []);
       if (res.skillCompleted) {
         markSkillCompleted(course.projectId, course.skillId);
       }
@@ -260,6 +262,7 @@ export default function CoursePage() {
     setActionErr("");
     try {
       const res = await completeUnit(courseId, selectedUnitId);
+      setEarned(res.unlockedTitles ?? []);
       if (res.skillCompleted) {
         markSkillCompleted(course.projectId, course.skillId);
       }
@@ -405,6 +408,12 @@ export default function CoursePage() {
 
       {/* 右侧：学习内容（翻页式） */}
       <section className="course-content">
+        {earned.length > 0 && (
+          <div role="status" className="alert alert-success">
+            <Link to="/history">🏅 解锁成就 · {earned.join("、")}　查看成就 →</Link>
+            <button aria-label="关闭成就提示" onClick={() => setEarned([])}>×</button>
+          </div>
+        )}
         {finishedMsg && (
           <div className="alert alert-success">
             <span>{finishedMsg}</span>

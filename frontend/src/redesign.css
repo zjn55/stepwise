@@ -1147,7 +1147,7 @@ body {
 .auth-page::before {
   content: "";
   position: absolute;
-  inset: -20px -30px;
+  inset: -20px max(-30px, -3vw);
   border-radius: 36px;
   background:
     radial-gradient(ellipse 42% 52% at 86% 22%, rgba(129, 182, 255, 0.26), transparent 70%),
@@ -2438,4 +2438,18 @@ body {
     padding: 13px 14px;
     font-size: 12px;
   }
+}
+/* 数量成就 */
+.badge-tools, .badge-tabs {display:flex; align-items:center; flex-wrap:wrap; gap:6px}
+.badge-tools {justify-content:space-between; margin:16px 0; gap:12px; color:#50688a; font-size:13px}
+.badge-tools b {color:#2256c7}
+.badge-tabs {background:#edf3ff; border-radius:14px; padding:4px}
+.badge-tabs button {padding:8px 14px; border-radius:11px; font-size:13px; font-weight:600}
+.badge-tabs button[aria-pressed=true] {background:white; color:#235adc; box-shadow:0 2px 7px #285ee61c}
+.achievement-card.unlocked {background:linear-gradient(120deg,#fff7da,#fff 80%); border-color:#f8df9a}
+.achievement-info time {font-size:11px; color:#856017}
+.achievement-card:not(.unlocked) :is(h3,p), .achievement-progress small {color:#546d90}
+@media (max-width:480px) {
+ .badge-tabs {width:100%; gap:1px}
+ .badge-tabs button {flex:1; padding:8px 0; font-size:12px}
 }
