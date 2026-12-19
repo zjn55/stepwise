@@ -489,7 +489,8 @@ def validate_unit_lesson(
     for i, c in enumerate(comps):
         path = f"components[{i}]"
         if c.type in ("lesson", "example"):
-            # L5 非空 BODY；超过 1500 字截断并记 warning
+            # L5 非空 BODY；超过单页上限截断并记 warning（lesson 2700 字，example 1800 字）
+            limit = 2700 if c.type == "lesson" else 1800
             if not (c.body or "").strip():
                 errors.append(
                     RuleError(
@@ -498,13 +499,14 @@ def validate_unit_lesson(
                         f"{path}.body",
                     )
                 )
-            elif len(c.body) > 1500:
+            elif len(c.body) > limit:
                 log.warning(
-                    "L5: 组件「%s」的 BODY 长度 %d 超过 1500，已截断（warning）",
+                    "L5: 组件「%s」的 BODY 长度 %d 超过 %d，已截断（warning）",
                     c.component_id,
                     len(c.body),
+                    limit,
                 )
-                c.body = c.body[:1500]
+                c.body = c.body[:limit]
 
             # L13 / L14：每个 lesson / example 必须带 1 条标题 + 链接，且链接格式/域名合法
             if c.resource is None:

@@ -1,10 +1,12 @@
-# 拾级 · AI 输出协议与校验规则（ai-format v1.3）
+# 拾级 · AI 输出协议与校验规则（ai-format v1.4）
 
 > 负责人：B（成员 B 的专属交付物）
 > 相关文件：`backend/app/ai/parser.py`、`backend/app/ai/validators.py`、`backend/app/ai/prompts.py`、`backend/app/ai/models.py`、`backend/app/ai/fake.py`
 > 变更规则：协议一改，解析器、校验器、单测、提示词四处必须同一 PR 内更新。
 >
 > **v1.1 变更（2026-12-19）**：`UNIT_LESSON` 的每个 `lesson` / `example` 组件新增 `RESOURCE_TITLE` 与 `RESOURCE_URL` 两个字段（对应模型 `Component.resource: ResourceLink | None`），并在校验规则中新增 **L13 / L14**；`quiz` 组件不得携带资料字段。
+>
+> **v1.4 变更（2026-12-20，上界已调整为当前上限 ×3）**：明确课堂内容篇幅与小章节字数限制：`lesson` 的 `BODY` 建议 1200—2100 字、硬上限 2700 字；`example` 的 `BODY` 建议 600—1200 字、硬上限 1800 字；每个 `##` 小章节正文控制在 240—540 字，每页最多 4 个 `##` 小节，每个代码块不超过 45 行。L5 的截断上限按组件类型执行（lesson 2700 / example 1800）。
 >
 > **v1.3 变更（2026-12-20）**：明确 `UNIT_LESSON` 的 `lesson` / `example` 的 `BODY` 使用**标准 Markdown 排版**（标题 `##`/`###`、`**加粗**`、`*斜体*`、列表、引用、表格、链接和带语言标记的围栏代码块），协议外层仍保持段落式文本，禁止用代码围栏包裹整份协议。解析器继续原样保存 `BODY` 文本，前端 `RichBody` 负责渲染为带代码框、引用块、表格的富文本。校验规则 L1—L14 不变。
 >
@@ -355,7 +357,7 @@ END_DOC
 | L2 | `COMPONENT` 类型只允许 `lesson` / `example` / `quiz`，其他类型 → 失败 |
 | L3 | 组件数量 3—8；至少 1 个 `lesson` 且至少 1 个 `quiz` |
 | L4 | `comp_id` 唯一；`TITLE` 非空 |
-| L5 | `lesson`/`example` 必须有非空 `BODY`（≤1500 字，超出截断并 warning） |
+| L5 | `lesson`/`example` 必须有非空 `BODY`；超出上限截断并 warning（lesson ≤2700 字，example ≤1800 字） |
 | L6 | `quiz` 必须含 2—6 道题；`PASS_SCORE` 为 60/70/80/90 之一（其他值取最近档） |
 | L7 | `single_choice`：`OPTION` 恰为 4 个，`ANSWER` 恰好 1 个且命中某选项 id |
 | L8 | `multiple_choice`：`OPTION` 3—5 个，`ANSWER` 至少 2 个且全部命中选项 id；不能全选（全选说明区分度为零，warning） |
@@ -527,7 +529,8 @@ UNIT_COUNT 必须等于 UNIT 块个数。
 - 思路清晰：lesson 建议按「为什么学 → 核心概念/原理 → 一步一步的例子 → 常见错误 → 一句话小结」展开；example 要带学生逐行读一个完整例子或演示一次解题过程。
 - 看得懂：短句和口语化解释，术语第一次出现时解释；不要堆砌空话，不要只给结论。
 - 讲练一致：quiz 只考本单元 BODY 讲过的内容；至少有一题是直接应用型，题目难度从易到难排列。
-- 篇幅：lesson BODY 建议 600—1200 字（最多 1500 字）；example BODY 建议 300—800 字。
+- 篇幅：lesson BODY 建议 1200—2100 字（最多 2700 字）；example BODY 建议 600—1200 字（最多 1800 字）。
+- 小章节字数限制：每个 `##` 小章节正文控制在 240—540 字，每页最多 4 个 `##` 小节；每个代码块不超过 45 行；一节只讲 1 个要点，不要把扩展知识、历史背景、多个例子全塞进同一页。
 - Markdown 排版：BODY 内必须用 Markdown 美化结构：用 `##` / `###` 分小节，用 `**加粗**` 标出重点、`*斜体*` 强调，用 `- ` 或 `1. ` 列步骤，用 `> ` 写提示/易错点，必要时用 Markdown 表格总结；所有代码必须放在带语言标记的围栏代码块中（例如 ```python、```bash、```javascript 单独成块），不要写成普通段落。不要用 Markdown 标题重复组件 TITLE 作为大标题。
 - 每个 lesson / example 必须带 RESOURCE_TITLE（2—80 字）+ RESOURCE_URL（可公开访问的具体内容页；禁止占位域名、搜索页、带账号密码链接）；quiz 不得带资料字段。
 - 3—6 个组件：1 个 lesson → 1—2 个 example → 1 个 quiz；quiz 3—5 题，题型可混合 single_choice / multiple_choice / fill_blank；单选 4 个选项，多选 3—5 个选项且正确答案 ≥2 个；每题写 EXPLANATION。

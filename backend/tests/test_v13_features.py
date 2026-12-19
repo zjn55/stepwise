@@ -509,7 +509,8 @@ def test_unified_context_and_prompts_include_attachments_and_quality_rules():
         context=context,
     )
     assert "循序渐进" in lesson_prompt and "思路清晰" in lesson_prompt
-    assert "看得懂" in lesson_prompt and "600—1200 字" in lesson_prompt
+    assert "看得懂" in lesson_prompt and "1200—2100 字" in lesson_prompt
+    assert "240—540 字" in lesson_prompt and "最多 4 个" in lesson_prompt
     assert "唯一附件内容XYZ" in lesson_prompt
     assert "SKILL_ID 写 sk_demo" in lesson_prompt
     assert "UNIT_ID 写 unit_01" in lesson_prompt

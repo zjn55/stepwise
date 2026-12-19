@@ -403,9 +403,14 @@ def test_l5_empty_body_and_long_body_truncated():
     assert "L5" in lesson_rules(doc)
 
     doc2 = base_lesson()
-    doc2.components[0].body = "字" * 2000
+    doc2.components[0].body = "字" * 5000
     assert lesson_rules(doc2) == []  # 截断不是错误
-    assert len(doc2.components[0].body) == 1500
+    assert len(doc2.components[0].body) == 2700
+
+    doc3 = base_lesson()
+    doc3.components[1].body = "字" * 3000
+    assert lesson_rules(doc3) == []
+    assert len(doc3.components[1].body) == 1800
 
 
 def test_l6_question_count_and_pass_score_tier():
