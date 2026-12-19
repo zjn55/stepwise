@@ -9,9 +9,26 @@ export interface LearningRecord {
   skillName: string;
   jobTitle: string;
   visitedAt: number;
+  visitDays?: string[];
 }
 
 const KEY = "stepwise.learningHistory";
+export const HISTORY_CHANGED = "stepwise:history-changed";
+
+export function localDay(date: Date) {
+  return [date.getFullYear(), date.getMonth()+1,date.getDate()].join("-");
+}
+
+export function thisWeek() {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - (monday.getDay()+6)%7);
+  return Array.from({length:7}, (_,i) => {
+    const day = new Date(monday);
+    day.setDate(day.getDate()+i);
+    return localDay(day);
+  });
+}
+
 const MAX_RECORDS = 30;
 const COMPLETED_KEY = "stepwise.completedSkills";
 
@@ -68,10 +85,12 @@ export function recordCourseVisit(rec: Omit<LearningRecord, "visitedAt">): Learn
     skillName: rec.skillName || old?.skillName || "未命名技能",
     jobTitle: rec.jobTitle || old?.jobTitle || "",
     visitedAt: Date.now(),
+    visitDays: [...new Set([...(old?.visitDays ?? []),localDay(new Date())])].slice(-7),
   };
   const next = [merged, ...list.filter((r) => r.courseId !== rec.courseId)].slice(0, MAX_RECORDS);
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event(HISTORY_CHANGED));
   } catch {
     /* localStorage 不可用时忽略 */
   }
@@ -82,6 +101,7 @@ export function removeLearningRecord(courseId: string): LearningRecord[] {
   const next = getLearningHistory().filter((r) => r.courseId !== courseId);
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event(HISTORY_CHANGED));
   } catch {
     /* ignore */
   }

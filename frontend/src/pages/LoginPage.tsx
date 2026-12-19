@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ApiError, login, mergeGuest, register } from "../api/client";
-import { clearAuthSession, getAuthUser, setAuthSession } from "../api/auth";
+import { ApiError, login, mergeGuest, register, logout } from "../api/client";
+import { getAuthUser, setAuthSession } from "../api/auth";
 
 type Mode = "login" | "register";
 
@@ -95,17 +95,17 @@ export default function LoginPage() {
         mergeMsg = "；账号已登录，但旧学习数据暂时没有合并成功，可稍后刷新重试";
       }
 
-      setNotice(`${mode === "login" ? "登录" : "注册"}成功，欢迎 ${session.user.username}${mergeMsg}。正在进入拾级…`);
+      setNotice(`${mode === "login" ? "登录" : "注册"}成功，欢迎 ${session.user.username}${mergeMsg}。正在进入云阶…`);
       window.setTimeout(() => nav(from, { replace: true }), 700);
     } catch (e2) {
       setErr(errMessage(e2, mode === "login" ? "登录失败，请稍后重试" : "注册失败，请稍后重试"));
-    } finally {
       setBusy(false);
     }
   }
 
-  function handleLogout() {
-    clearAuthSession();
+  async function handleLogout() {
+    await logout().catch(() => {});
+    setBusy(false);
     setNotice("已退出当前账号，回到访客身份。");
     setErr("");
   }
@@ -118,7 +118,7 @@ export default function LoginPage() {
 
       <div className="auth-card">
         <div className="auth-copy">
-          <span className="eyebrow">拾级账号</span>
+          <span className="eyebrow">云阶账号</span>
           <h1>
             {mode === "login" ? "欢迎回来，" : "开始搭你的"}
             <br />
@@ -126,7 +126,7 @@ export default function LoginPage() {
           </h1>
           <p className="muted">
             {mode === "login"
-              ? "登录后，你在不同浏览器里的学习计划、课程进度和学习记录都会归到同一个账号下。"
+              ? "登录后可在不同设备找回学习计划和课程进度。最近访问记录保存在当前浏览器。"
               : "只需要一个用户名和密码。现在不登录也可以继续用访客身份学习，之后随时能在这里登录并合并本机数据。"}
           </p>
           <ul className="auth-points">
@@ -241,7 +241,7 @@ export default function LoginPage() {
               type="submit"
               className="btn btn-primary btn-lg auth-submit"
               data-testid="auth-submit"
-              disabled={busy || Boolean(notice)}
+              disabled={busy}
             >
               {busy
                 ? mode === "login"

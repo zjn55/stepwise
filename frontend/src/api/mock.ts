@@ -174,6 +174,10 @@ export async function createProject(jobTitle: string, jobDescription: string): P
   return project;
 }
 
+export async function listProjects(): Promise<Project[]> {
+  return [...projects.values()].reverse();
+}
+
 export async function getProject(projectId: string): Promise<Project> {
   const p = projects.get(projectId);
   if (!p) throw new Error("项目不存在（mock 数据只存在当前页面会话里，刷新会丢）");

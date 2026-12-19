@@ -1,19 +1,18 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { formatVisitTime, getLearningHistory, LearningRecord, removeLearningRecord } from "../api/history";
-
-/** 独立的学习记录页面：查看所有学过的技能，继续学习或复习。 */
+import { formatVisitTime, removeLearningRecord } from "../api/history";
+import { useLibrary } from "../components/Layout";
 export default function HistoryPage() {
-  const [history, setHistory] = useState<LearningRecord[]>(() => getLearningHistory());
-
-  useEffect(() => {
-    setHistory(getLearningHistory());
-  }, []);
-
-  function deleteRecord(courseId: string) {
-    setHistory(removeLearningRecord(courseId));
-  }
-
+  const { history, loading, error, retry } = useLibrary();
+  if (loading) return <p role="status">读取记录中…</p>;
+  if (error)
+    return (
+      <p role="alert">
+        {error}{" "}
+        <button className="btn" onClick={retry}>
+          重试
+        </button>
+      </p>
+    );
   return (
     <div className="history-page">
       <Link to="/" className="back-link">
@@ -24,7 +23,9 @@ export default function HistoryPage() {
         <div>
           <span className="eyebrow">学习足迹</span>
           <h1>学习记录</h1>
-          <p className="lead">你学过的技能都会记在这里，点击「继续 / 复习」就能回到那门课程接着学。</p>
+          <p className="lead">
+            这里记录了当前浏览器访问过的课程，点击「继续 / 复习」就能回到那门课程接着学。
+          </p>
         </div>
       </header>
 
@@ -52,7 +53,11 @@ export default function HistoryPage() {
                   <Link className="btn btn-primary" to={`/courses/${item.courseId}`}>
                     继续 / 复习
                   </Link>
-                  <button type="button" className="btn btn-ghost btn-small" onClick={() => deleteRecord(item.courseId)}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    onClick={() => removeLearningRecord(item.courseId)}
+                  >
                     移除记录
                   </button>
                 </div>
