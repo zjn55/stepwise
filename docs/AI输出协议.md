@@ -1,10 +1,12 @@
-# 拾级 · AI 输出协议与校验规则（ai-format v1.2）
+# 拾级 · AI 输出协议与校验规则（ai-format v1.3）
 
 > 负责人：B（成员 B 的专属交付物）
 > 相关文件：`backend/app/ai/parser.py`、`backend/app/ai/validators.py`、`backend/app/ai/prompts.py`、`backend/app/ai/models.py`、`backend/app/ai/fake.py`
 > 变更规则：协议一改，解析器、校验器、单测、提示词四处必须同一 PR 内更新。
 >
 > **v1.1 变更（2026-12-19）**：`UNIT_LESSON` 的每个 `lesson` / `example` 组件新增 `RESOURCE_TITLE` 与 `RESOURCE_URL` 两个字段（对应模型 `Component.resource: ResourceLink | None`），并在校验规则中新增 **L13 / L14**；`quiz` 组件不得携带资料字段。
+>
+> **v1.3 变更（2026-12-20）**：明确 `UNIT_LESSON` 的 `lesson` / `example` 的 `BODY` 使用**标准 Markdown 排版**（标题 `##`/`###`、`**加粗**`、`*斜体*`、列表、引用、表格、链接和带语言标记的围栏代码块），协议外层仍保持段落式文本，禁止用代码围栏包裹整份协议。解析器继续原样保存 `BODY` 文本，前端 `RichBody` 负责渲染为带代码框、引用块、表格的富文本。校验规则 L1—L14 不变。
 >
 > **v1.2 变更（v1.3 产品 / 2026-12-19）**：
 > 1. 输入不再是「岗位名称 + 岗位描述」两段，而是**统一学习输入**（用户一段话 `USER_INPUT` + 可选附件解析文本 `ATTACHMENTS`）。后端把两者拼成统一上下文传给 AI，由 AI 自行判断用户最可能想学什么、当前基础如何。
@@ -440,10 +442,10 @@ def validate_unit_lesson(doc: UnitLessonDoc, *, skill_id: str, unit_id: str, pla
 你是课程内容结构化生成器，擅长把任何学习需求拆成循序渐进、零基础也能看懂的学习路线和课堂内容。你的唯一任务是把给定信息转换成指定的纯文本协议文档。
 
 硬性要求：
-1. 只输出协议文档本身，不要任何解释、前言、结语，不要使用 Markdown 代码围栏（不要 ```）。
+1. 只输出协议文档本身，不要任何解释、前言、结语；不要用 Markdown 代码围栏（```）包裹整份协议文档。
 2. 第一条非空行必须是 DOC: <类型>，最后一条非空行必须是 END_DOC。
 3. 字段一律写成 KEY: value，一行一个字段，不要缩进，冒号必须是半角。
-4. 多行文本只能放在 BODY: 与 END_BODY 之间；正文中禁止出现任何独占一行的保留标记
+4. 多行文本只能放在 BODY: 与 END_BODY 之间；BODY 内部请使用标准 Markdown 排版（标题、加粗、斜体、列表、引用、表格、链接和带语言标记的围栏代码块）。正文中禁止出现任何独占一行的保留标记
    （DOC:、END_DOC、NODE:、END_NODE、UNIT:、END_UNIT、COMPONENT:、END_COMPONENT、
      QUESTION:、END_QUESTION、BODY:、END_BODY）。若确需出现，请在行首加反斜杠 \ 转义。
 5. 严格遵守给定字段顺序与取值范围，不要新增字段。
@@ -526,6 +528,7 @@ UNIT_COUNT 必须等于 UNIT 块个数。
 - 看得懂：短句和口语化解释，术语第一次出现时解释；不要堆砌空话，不要只给结论。
 - 讲练一致：quiz 只考本单元 BODY 讲过的内容；至少有一题是直接应用型，题目难度从易到难排列。
 - 篇幅：lesson BODY 建议 600—1200 字（最多 1500 字）；example BODY 建议 300—800 字。
+- Markdown 排版：BODY 内必须用 Markdown 美化结构：用 `##` / `###` 分小节，用 `**加粗**` 标出重点、`*斜体*` 强调，用 `- ` 或 `1. ` 列步骤，用 `> ` 写提示/易错点，必要时用 Markdown 表格总结；所有代码必须放在带语言标记的围栏代码块中（例如 ```python、```bash、```javascript 单独成块），不要写成普通段落。不要用 Markdown 标题重复组件 TITLE 作为大标题。
 - 每个 lesson / example 必须带 RESOURCE_TITLE（2—80 字）+ RESOURCE_URL（可公开访问的具体内容页；禁止占位域名、搜索页、带账号密码链接）；quiz 不得带资料字段。
 - 3—6 个组件：1 个 lesson → 1—2 个 example → 1 个 quiz；quiz 3—5 题，题型可混合 single_choice / multiple_choice / fill_blank；单选 4 个选项，多选 3—5 个选项且正确答案 ≥2 个；每题写 EXPLANATION。
 - 头部 SKILL_ID / UNIT_ID / TITLE 必须原样照抄传入值；不要照抄样例里的 sk_permissions / unit_01。

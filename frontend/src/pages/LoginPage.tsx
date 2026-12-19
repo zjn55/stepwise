@@ -261,6 +261,24 @@ export default function LoginPage() {
           </div>
         </div>
       </div>
+
+      <div className="auth-highlights" aria-label="云阶学习体验">
+        <div>
+          <span aria-hidden="true">🗺️</span>
+          <strong>系统化学习路径</strong>
+          <small>先学什么、后学什么一目了然</small>
+        </div>
+        <div>
+          <span aria-hidden="true">📈</span>
+          <strong>记录你的进步</strong>
+          <small>每一步都留下成长足迹</small>
+        </div>
+        <div>
+          <span aria-hidden="true">🏔️</span>
+          <strong>达成更高的自己</strong>
+          <small>一小步一小步登上山顶</small>
+        </div>
+      </div>
     </div>
   );
 }

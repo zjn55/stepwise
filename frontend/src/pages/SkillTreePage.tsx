@@ -34,6 +34,18 @@ function roundedPath(points: { x: number; y: number }[], radius = 10): string {
   return d;
 }
 
+function skillEmoji(name: string, category: string): string {
+  const text = name + category;
+  if (/react|组件|状态|路由|前端|html|页面/i.test(text)) return "⚛️";
+  if (/python|数据|算法|机器学习|人工|模型/i.test(text)) return "🧠";
+  if (/linux|命令|进程|权限|文件/i.test(text)) return "🐧";
+  if (/游戏|godot|策划|玩法|关卡/i.test(text)) return "🎮";
+  if (/英语|单词|词汇|阅读|写作/i.test(text)) return "📖";
+  if (/数学|概率|代数|微积分/i.test(text)) return "📐";
+  if (/数据库|sql|表结构/i.test(text)) return "🗄️";
+  return "🧩";
+}
+
 export default function SkillTreePage() {
   const { projectId = "" } = useParams();
   const nav = useNavigate();
@@ -262,6 +274,9 @@ export default function SkillTreePage() {
           <p className="lead">{project.jobDescription}</p>
         </div>
         <div className="stat-box">
+          <span className="stat-medal" aria-hidden="true">
+            🏅
+          </span>
           <div>
             <span className="stat-num">{categories.length}</span>
             <span className="stat-label">个分类</span>
@@ -330,6 +345,9 @@ export default function SkillTreePage() {
                             onClick={() => startSkill(s)}
                           >
                             <span className="skill-card-top">
+                              <span className="skill-card-icon" aria-hidden="true">
+                                {skillEmoji(s.name, categoryName.get(s.id) ?? "")}
+                              </span>
                               <span className="skill-card-cat">{categoryName.get(s.id) ?? "技能"}</span>
                               {done && <span className="skill-card-done">✓ 已完成</span>}
                             </span>

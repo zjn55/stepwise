@@ -7,9 +7,12 @@
 import * as mock from "./mock";
 import { clearAuthSession, getAuthToken } from "./auth";
 import type {
+  Achievement,
+  Achievements,
   Answer,
   CreateProjectIn,
   FileOut,
+  LearningStats,
   PlanTemplate,
   AttemptResult,
   AuthSession,
@@ -193,3 +196,11 @@ export const completeUnit = (courseId: string, unitId: string): Promise<Complete
 
 export const getProgress = (courseId: string): Promise<Progress> =>
   USE_MOCK ? mock.getProgress(courseId) : call<Progress>(`/api/courses/${courseId}/progress`);
+
+export const getLearningStats = (): Promise<LearningStats> =>
+  USE_MOCK ? mock.mockLearningStats() : call<LearningStats>("/api/me/learning-stats");
+
+export const getAchievements = (): Promise<Achievements> =>
+  USE_MOCK ? mock.mockAchievements() : call<Achievements>("/api/achievements");
+
+export type { Achievement };

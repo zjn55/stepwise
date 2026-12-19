@@ -435,6 +435,10 @@ export default function CoursePage() {
                   </ul>
                 )}
               </div>
+              <div className="content-head-art" aria-hidden="true">
+                <img src="/cloudstep.png" alt="" />
+                <span>一步一步，向上生长</span>
+              </div>
             </div>
 
             {lessonLoading && (

@@ -3,7 +3,7 @@
  * A 在 B/C 的接口没好之前，用它把页面和交互写完；联调时把 VITE_USE_MOCK 关掉即可。
  */
 import type {
-  CreateProjectIn, PlanTemplate, Answer, AttemptResult, AuthSession, AuthUser, CompleteResult, Component, ComponentCompleteResult,
+  Achievements, CreateProjectIn, LearningStats, PlanTemplate, Answer, AttemptResult, AuthSession, AuthUser, CompleteResult, Component, ComponentCompleteResult,
   Course, Lesson, MergeGuestResult, Project, Progress, Question, SkillNode, UnitItem, UnitStatus,
 } from "./types";
 
@@ -225,7 +225,7 @@ export async function getLesson(courseId: string, unitId: string): Promise<Lesso
     {
       componentId: "comp_01", type: "lesson", title: "三段权限串", required: true,
       state: "not_started",
-      body: `## ${unit?.title ?? "本单元"}\n\n权限串十位：第一位是文件类型，后九位分三组，每组 r/w/x。\n\n- 第 2–4 位：属主 u\n- 第 5–7 位：属组 g\n- 第 8–10 位：其他人 o`,
+      body: `## ${unit?.title ?? "本单元"}\n\n权限串共 **10 位**：第 1 位是文件类型，后九位分三组，每组 \`r/w/x\`。\n\n- 第 2–4 位：**属主 u**\n- 第 5–7 位：**属组 g**\n- 第 8–10 位：**其他人 o**\n\n> 记住顺序：先看类型，再按 u / g / o 三组读。`,
       resource: {
         title: "Linux 文件权限详解 - 菜鸟教程",
         url: "https://www.runoob.com/linux/linux-file-permissions.html",
@@ -235,7 +235,7 @@ export async function getLesson(courseId: string, unitId: string): Promise<Lesso
     {
       componentId: "comp_02", type: "example", title: "看一个真实目录", required: true,
       state: "not_started",
-      body: "```\n-rw-r--r-- 1 root root 1024 Dec 17 09:00 app.log\n```\n\n属主 root 可读写，属组 root 与他人只读。所以 www-data 只能读，不能改。",
+      body: "## 看一个真实目录\n\n```bash\n-rw-r--r-- 1 root root 1024 Dec 17 09:00 app.log\n```\n\n属主 **root** 可读写，属组 root 与他人只读。所以 www-data 只能读，*不能改*。",
       resource: {
         title: "chmod 命令 - GNU Coreutils 手册",
         url: "https://www.gnu.org/software/coreutils/manual/html_node/chmod-invocation.html",
@@ -329,6 +329,33 @@ export async function getProgress(courseId: string): Promise<Progress> {
     courseId, courseVersion: c.courseVersion, currentUnitId: c.progress.currentUnitId,
     percent: c.progress.percent,
     units: c.units.map((u) => ({ unitId: u.unitId, status: u.status, bestScore: u.bestScore })),
+  };
+}
+
+export async function mockLearningStats(): Promise<LearningStats> {
+  return {
+    projects: projects.size, courses: courses.size, skillsTotal: 5, skillsCompleted: 1,
+    unitsTotal: 9, unitsCompleted: 3, estimatedMinutes: 65, quizAttempts: 2, averageQuizScore: 92,
+    reviewAttempts: 0, averageReviewScore: null, activeDays: 2, currentStreakDays: 2,
+    longestStreakDays: 2, lastStudiedAt: now(), recentEvents: [],
+  };
+}
+
+export async function mockAchievements(): Promise<Achievements> {
+  const items = [
+    ["first_project", "迈出第一步", "创建第一个学习目标", "🌱", true, 1, 1],
+    ["first_unit", "首个单元", "完成第一个学习单元", "🪜", true, 1, 1],
+    ["first_skill", "技能达成", "学完一个技能的全部单元", "🏅", false, 1, 3],
+    ["perfect_quiz", "满分小测", "单元小测拿到 100 分", "💯", true, 1, 1],
+    ["streak_3", "连续 3 天", "连续学习 3 天", "🔥", false, 2, 3],
+    ["active_5", "坚持 5 天", "累计 5 天有学习记录", "📚", false, 2, 5],
+  ] as const;
+  return {
+    unlockedCount: items.filter((x) => x[4]).length,
+    totalCount: items.length,
+    items: items.map(([id, title, description, icon, unlocked, progress, target]) => ({
+      id, title, description, icon, unlocked, unlockedAt: unlocked ? now() : null, progress, target,
+    })),
   };
 }
 

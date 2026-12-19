@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { listProjects, logout } from "../api/client";
+import { getLearningStats, listProjects, logout } from "../api/client";
 import { getLearningHistory, HISTORY_CHANGED, localDay, thisWeek, type LearningRecord } from "../api/history";
-import type { AuthUser, Project } from "../api/types";
+import type { AuthUser, LearningStats, Project } from "../api/types";
 import { Brand, Icon } from "./Cloud";
+import StudyCalendar from "./StudyCalendar";
 
 type Library = {
   user: AuthUser | null;
@@ -20,26 +22,67 @@ export function useLibrary() {
   return lib;
 }
 
+const WEEKDAY = "一二三四五六日";
+
 function Week({ history }: { history: LearningRecord[] }) {
+  const [open, setOpen] = useState(false);
+  const [stats, setStats] = useState<LearningStats | null>(null);
   const days = new Set(history.flatMap((r) => r.visitDays ?? [localDay(new Date(r.visitedAt))]));
   const week = thisWeek();
+  const studiedCount = week.filter((d) => days.has(d)).length;
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    getLearningStats()
+      .then((res) => {
+        if (alive) setStats(res);
+      })
+      .catch(() => {});
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => {
+      alive = false;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   return (
-    <div className="week" title="根据本机保留的课程访问记录统计">
-      <div className="row">
-        <span>本周已学习</span>
-        <div>
-          <b>{week.filter((d) => days.has(d)).length}</b> 天
-        </div>
-      </div>
-      <div className="days">
-        {week.map((d, i) => (
-          <div key={d}>
-            <i className={days.has(d) ? "hit" : ""}>{days.has(d) && <Icon name="ok" />}</i>
-            {"一二三四五六日"[i]}
+    <>
+      <div
+        className="week week-button"
+        title="点击打开学习日历"
+        role="button"
+        tabIndex={0}
+        aria-label="打开学习日历"
+        onClick={() => setOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        <div className="row">
+          <span>本周已学习</span>
+          <div>
+            <b>{studiedCount}</b> 天
           </div>
-        ))}
+        </div>
+        <div className="days">
+          {week.map((d, i) => (
+            <div key={d}>
+              <i className={days.has(d) ? "hit" : ""}>{days.has(d) && <Icon name="ok" />}</i>
+              {WEEKDAY[i]}
+            </div>
+          ))}
+        </div>
+        <span className="week-more">查看日历 →</span>
       </div>
-    </div>
+      {open && createPortal(<StudyCalendar history={history} stats={stats} onClose={() => setOpen(false)} />, document.body)}
+    </>
   );
 }
 
@@ -103,7 +146,6 @@ export default function Layout({ user, children }: { user: AuthUser | null; chil
     ["/", "home", "学习首页", atHome],
     ["/paths", "map", "我的路径", atPaths || onTree || pathname.startsWith("/courses/")],
     ["/history", "clock", "学习记录", pathname === "/history"],
-    ["/?new=1", "plus", "新建目标", false],
   ] as const;
   return (
     <LibraryContext.Provider value={{ user, projects, history, loading, error, retry }}>
@@ -125,9 +167,13 @@ export default function Layout({ user, children }: { user: AuthUser | null; chil
             </Link>
           ))}
         </nav>
+        <div className="rail-quote" aria-hidden="true">
+          <span>Keep going higher</span>
+          <strong>每一步，都算数。</strong>
+        </div>
         <Week history={history} />
         <Link
-          to="/login"
+          to={user ? "/profile" : "/login"}
           state={loginState}
           className="pf"
           title={user ? "个人中心" : "登录 / 注册"}
@@ -160,7 +206,7 @@ export default function Layout({ user, children }: { user: AuthUser | null; chil
             </button>
             <Brand />
           </div>
-          <Link to="/login" state={loginState} aria-label={user ? "个人中心" : "登录 / 注册"}>
+          <Link to={user ? "/profile" : "/login"} state={loginState} aria-label={user ? "个人中心" : "登录 / 注册"}>
             {user ? initials : "登录 / 注册"}
           </Link>
         </header>

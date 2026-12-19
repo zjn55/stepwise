@@ -193,6 +193,51 @@ export interface MergeGuestResult {
   mergedCourses: number;
 }
 
+export interface StudyEvent {
+  id: string;
+  kind: string;
+  refId: string;
+  title: string;
+  detail: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface LearningStats {
+  projects: number;
+  courses: number;
+  skillsTotal: number;
+  skillsCompleted: number;
+  unitsTotal: number;
+  unitsCompleted: number;
+  estimatedMinutes: number;
+  quizAttempts: number;
+  averageQuizScore: number | null;
+  reviewAttempts: number;
+  averageReviewScore: number | null;
+  activeDays: number;
+  currentStreakDays: number;
+  longestStreakDays: number;
+  lastStudiedAt: string | null;
+  recentEvents: StudyEvent[];
+}
+
+export interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  unlocked: boolean;
+  unlockedAt: string | null;
+  progress: number;
+  target: number;
+}
+
+export interface Achievements {
+  unlockedCount: number;
+  totalCount: number;
+  items: Achievement[];
+}
+
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: Record<string, unknown> | null };
 }

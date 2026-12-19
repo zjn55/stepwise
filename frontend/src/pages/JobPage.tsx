@@ -26,6 +26,31 @@ const suggestions = [
 ];
 const SAMPLE = "我会 HTML 和 CSS，想用 React 做一个个人作品集网站，每周能学 5 小时。";
 
+const RECOMMENDED = [
+  { value: "前端工程师", icon: "💻", desc: "HTML / CSS / React 全栈入门" },
+  { value: "Python 入门", icon: "🐍", desc: "语法、脚本与数据处理" },
+  { value: "考研英语", icon: "📖", desc: "词汇、长难句与阅读训练" },
+];
+
+const SUGGESTION_ICONS: Record<string, string> = {
+  前端工程师: "💻",
+  后端工程师: "🖥️",
+  游戏策划: "🎮",
+  "Godot 游戏开发": "🕹️",
+  "React 作品集": "⚛️",
+  "Python 入门": "🐍",
+  "C++ 系统开发": "⚙️",
+  算法工程师: "🧮",
+  数据分析师: "📊",
+  产品经理: "📋",
+  "UI 设计师": "🎨",
+  嵌入式开发: "🔌",
+  人工智能入门: "🤖",
+  机器学习: "🧠",
+  数据库开发: "🗄️",
+  考研英语: "📖",
+};
+
 export default function JobPage() {
   const nav = useNavigate();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -228,13 +253,33 @@ export default function JobPage() {
               </div>
             )}
           </form>
-          <div className="flow ideas">
-            <span>试试看</span>
-            {["前端工程师", "Python 入门", "考研英语"].map((v) => (
-              <button disabled={busy} key={v} onClick={() => plan(v)}>
-                {v}
+          <div className="reco-block">
+            <div className="reco-title flow">
+              <span>推荐方向</span>
+              <button type="button" disabled={busy} onClick={() => plan("")}>
+                换一批 ↻
               </button>
-            ))}
+            </div>
+            <div className="reco-row">
+              {RECOMMENDED.map((item) => (
+                <button
+                  type="button"
+                  className="reco-card"
+                  disabled={busy}
+                  key={item.value}
+                  onClick={() => plan(item.value)}
+                >
+                  <span className="reco-card-icon" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                  <span>
+                    <strong>{item.value}</strong>
+                    <small>{item.desc}</small>
+                  </span>
+                  <Icon name="go" />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </Mountain>
@@ -277,7 +322,10 @@ export default function JobPage() {
               <div className="suggestions">
                 {suggestions.map((v) => (
                   <button key={v} onClick={() => plan(v)}>
-                    {v}
+                    <span className="suggestion-icon" aria-hidden="true">
+                      {SUGGESTION_ICONS[v] ?? "✦"}
+                    </span>
+                    <span>{v}</span>
                   </button>
                 ))}
               </div>
