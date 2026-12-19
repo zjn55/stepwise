@@ -78,11 +78,12 @@ FastAPI
 stepwise/
 ├─ docs/                总纲 + A/B/C 三本手册 + 接口契约 + AI 协议 + 模块交接
 ├─ frontend/
-│  ├─ src/pages/        JobPage / SkillTreePage / CoursePage / UnitPage
+│  ├─ src/pages/        JobPage / PathsPage / SkillTreePage / CoursePage / HistoryPage / ProfilePage / LoginPage
+│  ├─ src/components/   Layout / RichBody（Markdown 渲染）/ StudyCalendar（学习日历）/ QuizFlow / Hiker
 │  ├─ src/api/          client.ts（唯一出入口）、types.ts、mock.ts（离线假后端）
-│  └─ src/index.css     Tailwind + 设计令牌
+│  └─ src/redesign.css  云阶 Cloudstep 改版样式（含 Markdown 富文本样式）
 ├─ backend/
-│  ├─ app/api/          10 个接口
+│  ├─ app/api/          23 个接口（认证、文件、模板、项目、课程、复习、目标、统计、成就）
 │  ├─ app/services/     判分、出参、幂等锁
 │  ├─ app/ai/           提示词 → 调用 → 解析 → 校验 → 重试（fake 模式可离线）
 │  └─ tests/            pytest（含 C 组验收用例）
@@ -106,7 +107,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
-# 打开 http://127.0.0.1:8000/docs 看 10 个接口
+# 打开 http://127.0.0.1:8000/docs 看 23 个接口
 
 # 前端（终端 2）
 cd frontend
@@ -152,9 +153,10 @@ npm run dev
 | [`docs/施工文档-A-前端.md`](docs/施工文档-A-前端.md) | A 的个人施工手册（13 个任务 + 判据 + 自查；§0 说明哪些已就位） |
 | [`docs/施工文档-B-AI协议.md`](docs/施工文档-B-AI协议.md) | B 的个人施工手册（11 个任务 + 判据 + 自查） |
 | [`docs/施工文档-C-后端.md`](docs/施工文档-C-后端.md) | C 的个人施工手册（12 个任务 + 判据 + 自查） |
-| [`docs/接口契约.md`](docs/接口契约.md) | 原有 9 个接口的请求响应、错误码、幂等规则（v1.1）。新增项目列表见 [运行与部署指南](deploy/README.md) |
+| [`docs/接口契约.md`](docs/接口契约.md) | v1.3 接口契约：23 个接口的请求响应、错误码、幂等规则 |
+| [`docs/前端改版与Markdown说明.md`](docs/前端改版与Markdown说明.md) | 云阶 Cloudstep 前端改版、学习日历、个人中心、Markdown 渲染与 OOM 修复说明 |
 | [`docs/模块交接与接口定义.md`](docs/模块交接与接口定义.md) | **三人交接的唯一依据**：逐接口 JSON 示例、B→C 函数签名、A→B 的 testid、文件归属、联调命令 |
-| [`docs/AI输出协议.md`](docs/AI输出协议.md) | 三段文本协议、校验规则、提示词模板 |
+| [`docs/AI输出协议.md`](docs/AI输出协议.md) | 三段文本协议（ai-format v1.4，含 Markdown 排版与字数限制）、校验规则、提示词模板 |
 | [`docs/分工与任务清单.md`](docs/分工与任务清单.md) | **数据通路图**（页面 → 9 接口 → AI 三函数，标了负责人）、交接点环图、分工表、WBS 勾选、PR 模板、周节奏 |
 | [`docs/adr/`](docs/adr/) | ADR 决策记录：ADR-001 段落式文本协议、ADR-002 内容固化、ADR-003 技能树叶节点互斥（已补齐 ADR-004/005） |
 | `docs/acu/` | [三项协作记录](docs/acu/C组协作记录.md) 与 [测试证据](docs/evidence/README.md) |
@@ -163,16 +165,15 @@ npm run dev
 
 | 状态 | 内容 |
 | --- | --- |
-| 已完成 | 选题与类别判定、接口契约、AI 协议、施工总纲 + 三本手册 + 模块交接文档；ADR-001 至 ADR-005 已记录 |
-| 已完成 | 后端 10 接口、六表、判分、进度、幂等锁、离线演示脚本、Docker 和 CI 配置。SQLite 与 PostgreSQL 各通过 129 项测试 |
-| 已完成 | 前端 4 页 + 离线 mock（`npm run dev` 可走完"填 JD → 单元 → 交卷 → 下一级"） |
-| 已完成（B 部分） | AI 生成链路：三段提示词、解析器、校验器、client/service、结构化日志、测试（`app.ai` 覆盖率 93%）、离线评测（5 岗位一次通过 14/15）、Playwright E2E 骨架（6 条 `test.fixme`，等 A 补 `data-testid`） |
-| 进行中 | A：学习页三类渲染器拆分、响应式走查、补齐 B10 所需 `data-testid`、Vitest；C：容器和公网部署验收 |
-| 计划 | 三条链路联调 → Playwright 用例转正 → 在线部署 → 答辩材料 |
+| 已完成 | 后端 23 接口、六表、判分、进度、幂等锁、离线演示脚本、Docker 和 CI 配置；后端测试 160 项通过 |
+| 已完成 | 前端云阶 Cloudstep 改版：首页 / 我的路径 / 技能树 / 课程页 / 学习记录 / 个人中心 / 登录页，含学习日历与 Markdown 富文本渲染 |
+| 已完成 | 认证与访客合并、文件解析、统一学习输入、技能树 / 单元 / 课堂内容生成、学习统计、成就、复习、预设模板、热门目标 |
+| 已完成（B 部分） | AI 生成链路：三段提示词、解析器、校验器、client/service、结构化日志、Markdown 输出协议（ai-format v1.4）、字数限制与测试 |
+| 进行中 | 前后端联调回归、公网部署与答辩材料准备 |
 
 ## 12. 已知限制
 
-- 第一版无账号体系，用匿名本地用户 id 区分数据
+- 访客数据与登录账号在登录时合并；未登录时仍以本地访客 id 区分数据
 - 岗位信息由用户输入，平台不保证信息新鲜度
 - 技能树的"互不包含"由规则校验保证，极端情况下仍可能有语义重叠
 - 线上若无法出网调模型，演示退化为"读取已生成课程"的只读模式
