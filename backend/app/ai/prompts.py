@@ -110,6 +110,8 @@ TITLE: 用户、组与权限模型
 COMPONENT: lesson
 ID: comp_01
 TITLE: Linux 权限的三个对象
+RESOURCE_TITLE: Linux 文件权限详解 - 菜鸟教程
+RESOURCE_URL: https://www.runoob.com/linux/linux-file-permissions.html
 BODY:
 Linux 的每个文件都有三类主体：所有者（owner）、所属组（group）、其他人（other）。
 
@@ -119,6 +121,8 @@ END_COMPONENT
 COMPONENT: example
 ID: comp_02
 TITLE: 读一个权限串
+RESOURCE_TITLE: chmod 命令 - GNU Coreutils 手册
+RESOURCE_URL: https://www.gnu.org/software/coreutils/manual/html_node/chmod-invocation.html
 BODY:
 `-rwxr-x---` 从左到右：第 1 位是文件类型（- 表示普通文件），随后每 3 位一组。
 
@@ -286,6 +290,10 @@ def unit_lesson_prompt(
 结构要求：
 - 头部字段必须原样照抄：SKILL_ID 写 {skill_id}，UNIT_ID 写 {unit_id}，TITLE 写 {unit_title}；
   不要照抄参考样例里的 sk_permissions / unit_01，也不要自己改写编号。
+- 每个 lesson / example 都必须带一条推荐资料：RESOURCE_TITLE（2—80 字）+ RESOURCE_URL（可公开访问的具体内容页）。
+- 链接优先给官方文档、知名教程、技术社区帖子或视频；必须写成 https://... 或 http://... 完整链接。
+- 禁止使用占位域名（如 example.com）、搜索页、带账号密码的链接；不确定时宁可选官方文档首页，也不要编造不存在的深层路径。
+- quiz 组件不得输出 RESOURCE_TITLE / RESOURCE_URL。
 - 3—6 个组件，按以下顺序：1 个 lesson（讲解）→ 1—2 个 example（示例）→ 1 个 quiz（测验）。
 - lesson/example 的 BODY 用简洁的 Markdown，不要超过 400 字，不要写"在本节中我们将……"这类空话。
 - quiz 放 3—5 道题，题型可混合 single_choice / multiple_choice / fill_blank。
@@ -296,7 +304,7 @@ def unit_lesson_prompt(
 
 字段与顺序：
 DOC: UNIT_LESSON / VERSION: 1 / SKILL_ID / UNIT_ID / TITLE
-COMPONENT: lesson|example → ID / TITLE / BODY: ... END_BODY / END_COMPONENT
+COMPONENT: lesson|example → ID / TITLE / RESOURCE_TITLE / RESOURCE_URL / BODY: ... END_BODY / END_COMPONENT
 COMPONENT: quiz → ID / TITLE / PASS_SCORE / ALLOW_RETRY / 多个 QUESTION 块 / END_COMPONENT
 QUESTION 块内顺序：QUESTION / TYPE / DIFFICULTY / PROMPT / OPTION(A 起) / ANSWER 或 ACCEPT / EXPLANATION / KNOWLEDGE / END_QUESTION
 END_DOC

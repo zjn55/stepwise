@@ -8,6 +8,7 @@ from .models import (
     Component,
     Option,
     Question,
+    ResourceLink,
     SkillTreeDoc,
     UnitLessonDoc,
     UnitPlanDoc,
@@ -119,6 +120,10 @@ def fake_unit_lesson(skill_id: str, unit_id: str, unit_title: str) -> UnitLesson
                 body="Linux 的每个文件都有三类主体：所有者（owner）、所属组（group）、其他人（other）。\n\n"
                 "每个主体拥有读（r）、写（w）、执行（x）三种权限，依次对应 4、2、1。\n\n"
                 "关键点：\n1. 权限是三组，不是一组\n2. 每组三位，顺序固定 rwx\n3. 谁在哪个组，决定谁能做什么",
+                resource=ResourceLink(
+                    title="Linux 文件权限详解 - 菜鸟教程",
+                    url="https://www.runoob.com/linux/linux-file-permissions.html",
+                ),
             ),
             Component(
                 component_id="comp_02",
@@ -126,6 +131,10 @@ def fake_unit_lesson(skill_id: str, unit_id: str, unit_title: str) -> UnitLesson
                 title="读一个权限串",
                 body="`-rwxr-x---`\n\n- 第 1 位 `-`：普通文件\n- 2—4 位 `rwx`：所有者可读写执行\n"
                 "- 5—7 位 `r-x`：所属组可读可执行\n- 8—10 位 `---`：其他人无权限",
+                resource=ResourceLink(
+                    title="chmod 命令 - GNU Coreutils 手册",
+                    url="https://www.gnu.org/software/coreutils/manual/html_node/chmod-invocation.html",
+                ),
             ),
             Component(
                 component_id="comp_03",

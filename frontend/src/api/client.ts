@@ -1,10 +1,23 @@
 /**
  * 唯一的数据出入口。页面只 import 这里的函数，不直接 fetch。
  * VITE_USE_MOCK=true 时全部走 mock.ts（断网也能点完整流程）。
+ *
+ * v1.2：有登录 token 时带 Authorization: Bearer；否则走原有 X-User-Id 访客模式。
  */
 import * as mock from "./mock";
+import { clearAuthSession, getAuthToken } from "./auth";
 import type {
-  Answer, AttemptResult, CompleteResult, ComponentCompleteResult, Course, Lesson, Project, Progress,
+  Answer,
+  AttemptResult,
+  AuthSession,
+  AuthUser,
+  CompleteResult,
+  ComponentCompleteResult,
+  Course,
+  Lesson,
+  MergeGuestResult,
+  Project,
+  Progress,
 } from "./types";
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
@@ -43,26 +56,84 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      "X-User-Id": userId(),
-      ...(init?.headers ?? {}),
-    },
-  });
+type CallOptions = {
+  /** 是否附带登录/访客身份头；登录、注册接口传 false */
+  withAuth?: boolean;
+  /** token 失效时是否清登录态并回退访客重试（默认 true）；/auth/me 传 false */
+  retryToken?: boolean;
+};
+
+async function call<T>(path: string, init?: RequestInit, opts: CallOptions = {}): Promise<T> {
+  const { withAuth = true, retryToken = true } = opts;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+  const token = withAuth ? getAuthToken() : null;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  } else if (withAuth) {
+    headers["X-User-Id"] = userId();
+  }
+
+  const resp = await fetch(`${BASE}${path}`, { ...init, headers });
   const text = await resp.text();
   const data = text ? JSON.parse(text) : null;
   if (!resp.ok) {
     const err = data?.error ?? {};
-    throw new ApiError(resp.status, err.code ?? "UNKNOWN", err.message ?? `请求失败（${resp.status}）`, err.details ?? null);
+    const code = err.code ?? "UNKNOWN";
+    if (resp.status === 401 && code === "AUTH_TOKEN_INVALID" && token && retryToken) {
+      clearAuthSession();
+      return call<T>(path, init, { withAuth, retryToken: false });
+    }
+    throw new ApiError(
+      resp.status,
+      code,
+      err.message ?? `请求失败（${resp.status}）`,
+      err.details ?? null,
+    );
   }
   return data as T;
 }
 
-const post = <T,>(path: string, body?: unknown) =>
-  call<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+const post = <T,>(path: string, body?: unknown, opts?: CallOptions) =>
+  call<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }, opts);
+
+// ---------- 登录 / 注册（v1.2） ----------
+
+export const register = (username: string, password: string): Promise<AuthSession> =>
+  USE_MOCK
+    ? mock.mockRegister(username, password)
+    : post<AuthSession>("/api/auth/register", { username, password }, { withAuth: false });
+
+export const login = (username: string, password: string): Promise<AuthSession> =>
+  USE_MOCK
+    ? mock.mockLogin(username, password)
+    : post<AuthSession>("/api/auth/login", { username, password }, { withAuth: false });
+
+export async function logout(): Promise<void> {
+  try {
+    if (USE_MOCK) {
+      await mock.mockLogout();
+    } else {
+      await post<{ ok: boolean }>("/api/auth/logout", undefined, { retryToken: false });
+    }
+  } catch {
+    /* 退出失败也要清掉本地登录态，避免卡住 */
+  } finally {
+    clearAuthSession();
+  }
+}
+
+export const getMe = (): Promise<AuthUser> =>
+  USE_MOCK ? mock.mockMe() : call<AuthUser>("/api/auth/me", undefined, { retryToken: false });
+
+export const mergeGuest = (guestUserId: string): Promise<MergeGuestResult> =>
+  USE_MOCK
+    ? mock.mockMergeGuest(guestUserId)
+    : post<MergeGuestResult>("/api/auth/merge-guest", { guestUserId });
+
+// ---------- 项目 / 课程 ----------
 
 export const createProject = (jobTitle: string, jobDescription: string): Promise<Project> =>
   USE_MOCK ? mock.createProject(jobTitle, jobDescription) : post<Project>("/api/projects", { jobTitle, jobDescription });
@@ -87,7 +158,9 @@ export const getLesson = (courseId: string, unitId: string): Promise<Lesson> =>
   USE_MOCK ? mock.getLesson(courseId, unitId) : post<Lesson>(`/api/courses/${courseId}/units/${unitId}/lesson`, {});
 
 export const completeComponent = (
-  courseId: string, unitId: string, componentId: string,
+  courseId: string,
+  unitId: string,
+  componentId: string,
 ): Promise<ComponentCompleteResult> =>
   USE_MOCK
     ? mock.completeComponent(courseId, unitId, componentId)

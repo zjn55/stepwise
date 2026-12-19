@@ -3,8 +3,8 @@
  * A 在 B/C 的接口没好之前，用它把页面和交互写完；联调时把 VITE_USE_MOCK 关掉即可。
  */
 import type {
-  Answer, AttemptResult, CompleteResult, Component, ComponentCompleteResult, Course, Lesson, Project,
-  Progress, Question, SkillNode, UnitItem, UnitStatus,
+  Answer, AttemptResult, AuthSession, AuthUser, CompleteResult, Component, ComponentCompleteResult,
+  Course, Lesson, MergeGuestResult, Project, Progress, Question, SkillNode, UnitItem, UnitStatus,
 } from "./types";
 
 const seedSkillTree = (): SkillNode[] => [
@@ -89,6 +89,82 @@ const uid = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2,
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const key = (courseId: string, unitId: string) => `${courseId}:${unitId}`;
 
+// ---------- 离线 mock 登录（仅 VITE_USE_MOCK=true 时使用） ----------
+
+const MOCK_ACCOUNTS_KEY = "stepwise.mockAccounts";
+const MOCK_SESSION_KEY = "stepwise.mockSession";
+
+type MockAccount = { username: string; password: string; user: AuthUser };
+
+function readMockAccounts(): MockAccount[] {
+  try {
+    const raw = localStorage.getItem(MOCK_ACCOUNTS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? (list as MockAccount[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function mockAuthError(code: string, message: string): Error {
+  const err = new Error(message) as Error & { code?: string };
+  err.code = code;
+  return err;
+}
+
+export async function mockRegister(username: string, password: string): Promise<AuthSession> {
+  const name = username.trim();
+  if (name.length < 3 || name.length > 24) {
+    throw mockAuthError("VALIDATION_FAILED", "用户名需为 3—24 个字符");
+  }
+  if (/\s/.test(name) || !/^[\w\u4e00-\u9fff-]+$/.test(name)) {
+    throw mockAuthError("VALIDATION_FAILED", "用户名只能包含中英文、数字、下划线和连字符");
+  }
+  if (password.length < 6 || password.length > 72 || /\s/.test(password)) {
+    throw mockAuthError("VALIDATION_FAILED", "密码需为 6—72 个字符且不能包含空白");
+  }
+  const accounts = readMockAccounts();
+  if (accounts.some((a) => a.username === name)) {
+    throw mockAuthError("USERNAME_TAKEN", "这个用户名已经被注册了");
+  }
+  const user: AuthUser = { id: uid("user"), username: name, createdAt: now() };
+  accounts.push({ username: name, password, user });
+  localStorage.setItem(MOCK_ACCOUNTS_KEY, JSON.stringify(accounts));
+  const session: AuthSession = { token: `mock_${crypto.randomUUID()}`, user };
+  localStorage.setItem(MOCK_SESSION_KEY, JSON.stringify(session));
+  return session;
+}
+
+export async function mockLogin(username: string, password: string): Promise<AuthSession> {
+  const name = username.trim();
+  const account = readMockAccounts().find((a) => a.username === name && a.password === password);
+  if (!account) {
+    throw mockAuthError("INVALID_CREDENTIALS", "用户名或密码错误");
+  }
+  const session: AuthSession = { token: `mock_${crypto.randomUUID()}`, user: account.user };
+  localStorage.setItem(MOCK_SESSION_KEY, JSON.stringify(session));
+  return session;
+}
+
+export async function mockLogout(): Promise<void> {
+  localStorage.removeItem(MOCK_SESSION_KEY);
+}
+
+export async function mockMe(): Promise<AuthUser> {
+  try {
+    const raw = localStorage.getItem(MOCK_SESSION_KEY);
+    const session = raw ? (JSON.parse(raw) as AuthSession) : null;
+    if (!session?.user) throw new Error("未登录");
+    return session.user;
+  } catch {
+    throw mockAuthError("AUTH_TOKEN_INVALID", "登录已失效，请重新登录");
+  }
+}
+
+export async function mockMergeGuest(_guestUserId: string): Promise<MergeGuestResult> {
+  return { mergedProjects: projects.size, mergedCourses: courses.size };
+}
+
 export async function createProject(jobTitle: string, jobDescription: string): Promise<Project> {
   const project: Project = {
     id: uid("proj"), jobTitle, jobDescription, status: "ready",
@@ -136,17 +212,27 @@ export async function getLesson(courseId: string, unitId: string): Promise<Lesso
   const components: Component[] = [
     {
       componentId: "comp_01", type: "lesson", title: "三段权限串", required: true,
-      state: "not_started", body: `## ${unit?.title ?? "本单元"}\n\n权限串十位：第一位是文件类型，后九位分三组，每组 r/w/x。\n\n- 第 2–4 位：属主 u\n- 第 5–7 位：属组 g\n- 第 8–10 位：其他人 o`,
+      state: "not_started",
+      body: `## ${unit?.title ?? "本单元"}\n\n权限串十位：第一位是文件类型，后九位分三组，每组 r/w/x。\n\n- 第 2–4 位：属主 u\n- 第 5–7 位：属组 g\n- 第 8–10 位：其他人 o`,
+      resource: {
+        title: "Linux 文件权限详解 - 菜鸟教程",
+        url: "https://www.runoob.com/linux/linux-file-permissions.html",
+      },
       passScore: null, allowRetry: null, questions: null,
     },
     {
       componentId: "comp_02", type: "example", title: "看一个真实目录", required: true,
-      state: "not_started", body: "```\n-rw-r--r-- 1 root root 1024 Dec 17 09:00 app.log\n```\n\n属主 root 可读写，属组 root 与他人只读。所以 www-data 只能读，不能改。",
+      state: "not_started",
+      body: "```\n-rw-r--r-- 1 root root 1024 Dec 17 09:00 app.log\n```\n\n属主 root 可读写，属组 root 与他人只读。所以 www-data 只能读，不能改。",
+      resource: {
+        title: "chmod 命令 - GNU Coreutils 手册",
+        url: "https://www.gnu.org/software/coreutils/manual/html_node/chmod-invocation.html",
+      },
       passScore: null, allowRetry: null, questions: null,
     },
     {
       componentId: "comp_03", type: "quiz", title: "小试", required: true, state: "not_started",
-      body: null, passScore: PASS_SCORE, allowRetry: true, questions: QUESTIONS,
+      body: null, resource: null, passScore: PASS_SCORE, allowRetry: true, questions: QUESTIONS,
     },
   ];
   const lesson: Lesson = {

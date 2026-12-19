@@ -1,8 +1,10 @@
-# 拾级 · AI 输出协议与校验规则（ai-format v1）
+# 拾级 · AI 输出协议与校验规则（ai-format v1.1）
 
 > 负责人：B（成员 B 的专属交付物）
-> 相关文件：`backend/app/ai/parser.py`、`backend/app/ai/validators.py`、`backend/app/ai/prompts/`
+> 相关文件：`backend/app/ai/parser.py`、`backend/app/ai/validators.py`、`backend/app/ai/prompts.py`、`backend/app/ai/models.py`、`backend/app/ai/fake.py`
 > 变更规则：协议一改，解析器、校验器、单测、提示词四处必须同一 PR 内更新。
+>
+> **v1.1 变更（2026-12-19）**：`UNIT_LESSON` 的每个 `lesson` / `example` 组件新增 `RESOURCE_TITLE` 与 `RESOURCE_URL` 两个字段（对应模型 `Component.resource: ResourceLink | None`），并在校验规则中新增 **L13 / L14**；`quiz` 组件不得携带资料字段。本文档其余规则与 v1.0 兼容。
 
 ---
 
@@ -218,6 +220,8 @@ TITLE: <单元标题>
 COMPONENT: lesson        # lesson | example | quiz
 ID: <comp_id，全局唯一>
 TITLE: <组件标题>
+RESOURCE_TITLE: <推荐资料/视频/帖子的标题，仅 lesson / example>
+RESOURCE_URL: <该资料的公开链接，仅 lesson / example>
 BODY:
 <多行 Markdown 正文>
 END_BODY
@@ -268,6 +272,8 @@ TITLE: 用户、组与权限模型
 COMPONENT: lesson
 ID: comp_01
 TITLE: Linux 权限的三个对象
+RESOURCE_TITLE: Linux 文件权限详解 - 菜鸟教程
+RESOURCE_URL: https://www.runoob.com/linux/linux-file-permissions.html
 BODY:
 Linux 的每个文件都有三类主体：所有者（owner）、所属组（group）、其他人（other）。
 
@@ -277,6 +283,8 @@ END_COMPONENT
 COMPONENT: example
 ID: comp_02
 TITLE: 读一个权限串
+RESOURCE_TITLE: chmod 命令 - GNU Coreutils 手册
+RESOURCE_URL: https://www.gnu.org/software/coreutils/manual/html_node/chmod-invocation.html
 BODY:
 `-rwxr-x---` 从左到右：第 1 位是文件类型（- 表示普通文件），随后每 3 位一组。
 
@@ -345,6 +353,8 @@ END_DOC
 | L10 | `EXPLANATION` 非空；`KNOWLEDGE` 至少 1 项 |
 | L11 | 题干、选项文本内不得出现保留标记（出现 → 视为正文逃逸，失败） |
 | L12 | 题干不含"以上都对/都不对"以外的歧义表述（仅提示，不做硬校验） |
+| L13 | **资料链接必填规则**：每个 `lesson` / `example` 组件必须同时提供非空的 `RESOURCE_TITLE`（2—80 字，不含保留标记）和 `RESOURCE_URL`；`quiz` 组件不得出现 `RESOURCE_TITLE` / `RESOURCE_URL`。缺失或出现在 quiz → 失败并触发重试 |
+| L14 | **资料链接格式与域名规则**：`RESOURCE_URL` 必须是绝对 URL（`http://` 或 `https://`），长度 ≤ 500，不能含空白；主机名必须带点且顶级域为 2—24 位字母，不能是 `localhost`、IP 地址、带账号密码的 URL；拒绝占位域名（`example.com/org/net`、`yourdomain.*`、`yoursite.*`、`website.*`、`test.com`、`.local`、`.test`、`.invalid`、`.example`）→ 失败并触发重试 |
 
 ---
 
@@ -497,6 +507,10 @@ UNIT_COUNT 必须等于 UNIT 块个数。
 学习量：约 {estimated_minutes} 分钟
 
 结构要求：
+- 每个 lesson / example 都必须带一条推荐资料：`RESOURCE_TITLE`（2—80 字）+ `RESOURCE_URL`（可公开访问的具体内容页）。
+- 链接优先给官方文档、知名教程、技术社区帖子或视频；必须写成 `https://...` 或 `http://...` 完整链接。
+- 禁止使用占位域名（如 example.com）、搜索页、带账号密码的链接；不确定时宁可选官方文档首页，也不要编造不存在的深层路径。
+- quiz 组件不得输出 RESOURCE_TITLE / RESOURCE_URL。
 - 3—6 个组件，按以下顺序：1 个 lesson（讲解）→ 1—2 个 example（示例）→ 1 个 quiz（测验）。
 - lesson/example 的 BODY 用简洁的 Markdown，不要超过 400 字，不要写"在本节中我们将……"这类空话。
 - quiz 放 3—5 道题，题型可混合 single_choice / multiple_choice / fill_blank。
@@ -507,7 +521,7 @@ UNIT_COUNT 必须等于 UNIT 块个数。
 
 字段与顺序：
 DOC: UNIT_LESSON / VERSION: 1 / SKILL_ID / UNIT_ID / TITLE
-COMPONENT: lesson|example → ID / TITLE / BODY: ... END_BODY / END_COMPONENT
+COMPONENT: lesson|example → ID / TITLE / RESOURCE_TITLE / RESOURCE_URL / BODY: ... END_BODY / END_COMPONENT
 COMPONENT: quiz → ID / TITLE / PASS_SCORE / ALLOW_RETRY / 多个 QUESTION 块 / END_COMPONENT
 QUESTION 块内顺序：QUESTION / TYPE / DIFFICULTY / PROMPT / OPTION(A 起) / ANSWER 或 ACCEPT / EXPLANATION / KNOWLEDGE / END_QUESTION
 END_DOC

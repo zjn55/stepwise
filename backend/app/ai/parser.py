@@ -21,6 +21,7 @@ from .models import (
     Component,
     Option,
     Question,
+    ResourceLink,
     SkillNode,
     SkillTreeDoc,
     UnitLessonDoc,
@@ -530,6 +531,8 @@ def _parse_component(
     comp_id = ""
     title = ""
     body = ""
+    resource_title = ""
+    resource_url = ""
     pass_score = 80
     allow_retry = True
     questions: list[Question] = []
@@ -613,11 +616,15 @@ def _parse_component(
         if mk == "END_COMPONENT":
             if not comp_id:
                 raise ParseError(f"COMPONENT({ctype}) 缺少必填字段 ID", start_line)
+            resource = None
+            if resource_title or resource_url:
+                resource = ResourceLink(title=resource_title, url=resource_url)
             return Component(
                 component_id=comp_id,
                 type=ctype,
                 title=title,  # type: ignore[arg-type]
                 body="" if ctype == "quiz" else body,
+                resource=resource,
                 pass_score=pass_score,
                 allow_retry=allow_retry,
                 required=True,
@@ -655,6 +662,10 @@ def _parse_component(
             pass_score = _int(val, "PASS_SCORE", lineno)
         elif key == "ALLOW_RETRY":
             allow_retry = _bool(val, "ALLOW_RETRY", lineno)
+        elif key == "RESOURCE_TITLE":
+            resource_title = val
+        elif key == "RESOURCE_URL":
+            resource_url = val
         else:
             log.warning("第 %d 行：未知字段 %s，已忽略", lineno, key)
 
