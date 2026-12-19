@@ -138,6 +138,8 @@ export const mergeGuest = (guestUserId: string): Promise<MergeGuestResult> =>
 export const createProject = (jobTitle: string, jobDescription: string): Promise<Project> =>
   USE_MOCK ? mock.createProject(jobTitle, jobDescription) : post<Project>("/api/projects", { jobTitle, jobDescription });
 
+export const listProjects = (): Promise<Project[]> => USE_MOCK ? mock.listProjects() : call<Project[]>("/api/projects");
+
 export const getProject = (projectId: string): Promise<Project> =>
   USE_MOCK ? mock.getProject(projectId) : call<Project>(`/api/projects/${projectId}`);
 
