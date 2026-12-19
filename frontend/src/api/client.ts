@@ -8,6 +8,9 @@ import * as mock from "./mock";
 import { clearAuthSession, getAuthToken } from "./auth";
 import type {
   Answer,
+  CreateProjectIn,
+  FileOut,
+  PlanTemplate,
   AttemptResult,
   AuthSession,
   AuthUser,
@@ -66,7 +69,7 @@ type CallOptions = {
 async function call<T>(path: string, init?: RequestInit, opts: CallOptions = {}): Promise<T> {
   const { withAuth = true, retryToken = true } = opts;
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
   const token = withAuth ? getAuthToken() : null;
@@ -135,8 +138,18 @@ export const mergeGuest = (guestUserId: string): Promise<MergeGuestResult> =>
 
 // ---------- 项目 / 课程 ----------
 
-export const createProject = (jobTitle: string, jobDescription: string): Promise<Project> =>
-  USE_MOCK ? mock.createProject(jobTitle, jobDescription) : post<Project>("/api/projects", { jobTitle, jobDescription });
+export const createProject = (input: CreateProjectIn): Promise<Project> =>
+  USE_MOCK ? mock.createProject(input) : post<Project>("/api/projects", input);
+
+export const listTemplates = async (): Promise<PlanTemplate[]> =>
+  USE_MOCK ? mock.templates : (await call<{ items: PlanTemplate[] }>("/api/plan-templates")).items;
+
+export async function uploadFile(file: File): Promise<FileOut> {
+  if (USE_MOCK) throw new Error("离线演示无法解析附件，请连接后端后重试。");
+  const body = new FormData();
+  body.append("file", file);
+  return call<FileOut>("/api/files", { method: "POST", body }, { retryToken: false });
+}
 
 export const listProjects = (): Promise<Project[]> => USE_MOCK ? mock.listProjects() : call<Project[]>("/api/projects");
 

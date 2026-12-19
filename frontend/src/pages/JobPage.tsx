@@ -1,10 +1,10 @@
 import { FormEvent, useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ApiError, createProject, getCourse } from "../api/client";
+import { ApiError, createProject, getCourse, listTemplates, uploadFile } from "../api/client";
 import { Icon } from "../components/Cloud";
 import { useLibrary } from "../components/Layout";
 import Mountain from "../components/Mountain";
-import type { Course } from "../api/types";
+import type { Course, PlanTemplate } from "../api/types";
 
 const suggestions = [
   "前端工程师",
@@ -24,39 +24,49 @@ const suggestions = [
   "数据库开发",
   "考研英语",
 ];
-const SAMPLE = {
-  title: "React 作品集",
-  goal: "想学会 React 的组件、状态、路由和数据获取，最后做出一个能对外展示的个人作品集网站。",
-  base: "我会 HTML 和 CSS，没写过 React，每周能抽出 5 小时左右学习。",
-};
+const SAMPLE = "我会 HTML 和 CSS，想用 React 做一个个人作品集网站，每周能学 5 小时。";
 
 export default function JobPage() {
   const nav = useNavigate();
-
-  const [jobTitle, setJobTitle] = useState("");
-
-  const [goalDesc, setGoalDesc] = useState("");
-  const [baseDesc, setBaseDesc] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState("");
+  const [templates, setTemplates] = useState<PlanTemplate[]>([]);
+  const [templateId, setTemplateId] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const uploaded = useRef(new WeakMap<File, string>());
+  const length = Array.from(text).length;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const { user, history, projects, loading, error, retry } = useLibrary();
   const [course, setCourse] = useState<Course | null>(null);
   const [courseError, setCourseError] = useState(false);
   const last = history[0]?.courseId;
-  const modal = useRef<HTMLDialogElement>(null);
   const location = useLocation();
-  function plan(title: string) {
-    if (title !== jobTitle) {
-      setGoalDesc("");
-      setBaseDesc("");
-    }
+  function plan(value: string) {
+    if (busy) return;
+    setText(value);
+    setTemplateId("");
     setErr("");
-    setJobTitle(title);
-    modal.current?.showModal();
+    input.current?.focus();
+    input.current?.scrollIntoView({ block: "center" });
   }
   useEffect(() => {
-    if (location.search === "?new=1") modal.current?.showModal();
-  }, [location.search]);
+    if (location.search === "?new=1") input.current?.focus();
+  }, [location.key, location.search]);
+  useEffect(() => {
+    listTemplates()
+      .then(setTemplates)
+      .catch(() => setTemplates([]));
+  }, [user?.id]);
+  function attach(selected: File[]) {
+    if (files.length + selected.length > 5) return setErr("最多添加 5 个附件。");
+    if (selected.some((f) => !/\.(txt|docx|pdf)$/i.test(f.name)))
+      return setErr("仅支持 TXT、DOCX 和 PDF 文件。");
+    if (selected.some((f) => f.size > 10 * 1024 * 1024)) return setErr("每个文件不能超过 10 MB。");
+    setFiles([...files, ...selected]);
+    setErr("");
+  }
   useEffect(() => {
     if (!last) return;
     let active = true;
@@ -71,55 +81,37 @@ export default function JobPage() {
       active = false;
     };
   }, [last]);
-  async function submit(e?: FormEvent) {
-    e?.preventDefault();
+  async function submit(e: FormEvent) {
+    e.preventDefault();
     if (busy) return;
-    const title = jobTitle.trim();
-    const goal = goalDesc.trim();
-    const base = baseDesc.trim();
-    if (!title) {
-      setErr("请先确认目标名称。");
-      return;
+    const userInput = text.trim();
+    if (!userInput && !templateId) {
+      input.current?.focus();
+      return setErr("请写下你想学的内容，或选择一个预设计划。");
     }
-    if (!goal) {
-      setErr("请填写「学习目标描述」：你想学会什么、最终想做出什么。");
-      return;
-    }
-    // 后端仍然只接收 jobTitle + jobDescription，这里把“学习目标描述”和“当前基础”合并成一段描述
-    const description = [`学习目标：${goal}`, base ? `当前基础：${base}` : ""].filter(Boolean).join("\n");
-    if (description.length < 10) {
-      setErr("学习目标描述再写详细一点（合计至少 10 个字），或者补充一下你的当前基础。");
-      return;
-    }
-    if (description.length > 4000) {
-      setErr("学习目标和基础描述合计最多 4000 字，精简一下再试。");
-      return;
-    }
+    if (length > 4000) return setErr("最多输入 4000 字，请精简后再试。");
     setBusy(true);
     setErr("");
     try {
-      const project = await createProject(title, description);
-      nav(`/projects/${project.id}`);
-    } catch (e2) {
-      if (e2 instanceof ApiError) {
-        setErr(e2.code === "AI_FORMAT_INVALID" ? `AI 生成的内容格式未通过校验：${e2.message}` : e2.message);
-      } else {
-        setErr(e2 instanceof Error ? e2.message : "生成失败，请稍后重试");
+      const fileIds = [];
+      for (const file of files) {
+        const id = uploaded.current.get(file) ?? (await uploadFile(file)).fileId;
+        uploaded.current.set(file, id);
+        fileIds.push(id);
       }
+      const project = await createProject({
+        ...(userInput && { userInput }),
+        ...(templateId && { templateId }),
+        ...(fileIds.length > 0 && { fileIds }),
+      });
+      nav(`/projects/${project.id}`);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "NOT_FOUND") uploaded.current = new WeakMap();
+      setErr(error instanceof Error ? error.message : "生成失败，请稍后重试。");
     } finally {
       setBusy(false);
     }
   }
-
-  function fillSample() {
-    setJobTitle(SAMPLE.title);
-    setGoalDesc(SAMPLE.goal);
-    setBaseDesc(SAMPLE.base);
-    setErr("");
-    modal.current?.showModal();
-  }
-
-  const combinedLength = goalDesc.trim().length + baseDesc.trim().length;
 
   return (
     <>
@@ -141,38 +133,108 @@ export default function JobPage() {
             开始。
           </h1>
           <p>写下你的目标，云阶帮你规划每一步。</p>
-          <form
-            className="question"
-            onSubmit={(e) => {
-              e.preventDefault();
-              plan(jobTitle);
-            }}
-          >
-            <Icon name="spark" />
-            <input
-              aria-label="学习目标"
-              data-testid="job-title-input"
-              maxLength={80}
-              placeholder="我想学会做一个网站…"
-              value={jobTitle}
-              onChange={(e) => {
-                setJobTitle(e.target.value);
-                setBaseDesc("");
-                setGoalDesc("");
-              }}
-            />
-            <button className="primary" data-testid="confirm-job-title">
-              规划路径 <Icon name="arrow" />
-            </button>
+          <form onSubmit={submit}>
+            <div className="question">
+              <Icon name="spark" />
+              <textarea
+                ref={input}
+                rows={1}
+                aria-label="你想学什么"
+                data-testid="user-input"
+                placeholder={templateId ? "可以补充你的想法，也可以直接生成" : "我想学会做一个网站…"}
+                value={text}
+                disabled={busy}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setErr("");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
+              />
+              <button type="submit" className="primary" data-testid="submit-job" disabled={busy}>
+                {busy ? "生成中…" : "规划路径"} <Icon name="arrow" />
+              </button>
+            </div>
+            <div className="plan-tools flow">
+              <input
+                hidden
+                multiple
+                ref={picker}
+                type="file"
+                accept=".txt,.docx,.pdf"
+                disabled={busy}
+                onChange={(e) => {
+                  attach(Array.from(e.target.files ?? []));
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                disabled={busy || files.length >= 5}
+                onClick={() => picker.current?.click()}
+                title="TXT、DOCX 或 PDF，最多 5 个，每个不超过 10 MB"
+              >
+                ＋ 附件
+              </button>
+              {templates.length > 0 && (
+                <select
+                  aria-label="预设计划"
+                  disabled={busy}
+                  value={templateId}
+                  onChange={(e) => {
+                    setTemplateId(e.target.value);
+                    setErr("");
+                  }}
+                >
+                  <option value="">预设计划</option>
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button type="button" disabled={busy} onClick={() => plan(SAMPLE)}>
+                填入示例
+              </button>
+              {length > 0 && <small>{length} / 4000</small>}
+            </div>
+            {files.length > 0 && (
+              <div className="plan-files flow">
+                {files.map((f, i) => (
+                  <button
+                    type="button"
+                    key={i}
+                    disabled={busy}
+                    title={f.name}
+                    aria-label={"移除 " + f.name}
+                    onClick={() => {
+                      setFiles(files.filter((_, j) => i !== j));
+                      setErr("");
+                    }}
+                  >
+                    {f.name} ×
+                  </button>
+                ))}
+              </div>
+            )}
+            {err && (
+              <div role="alert" className="plan-error">
+                {err}
+              </div>
+            )}
           </form>
           <div className="flow ideas">
             <span>试试看</span>
             {["前端工程师", "Python 入门", "考研英语"].map((v) => (
-              <button key={v} onClick={() => plan(v)}>
+              <button disabled={busy} key={v} onClick={() => plan(v)}>
                 {v}
               </button>
             ))}
-            <button onClick={fillSample}>填入示例</button>
           </div>
         </div>
       </Mountain>
@@ -223,103 +285,6 @@ export default function JobPage() {
           )}
         </section>
       )}
-      <dialog
-        className="planner"
-        ref={modal}
-        aria-label="新建目标"
-        onCancel={(e) => {
-          if (busy) e.preventDefault();
-        }}
-      >
-        <div className="row">
-          <h2>规划学习路径</h2>
-          <button className="close" aria-label="关闭" disabled={busy} onClick={() => modal.current?.close()}>
-            ×
-          </button>
-        </div>
-        <form className="plan-form" onSubmit={submit}>
-          <label className="form-field">
-            <span className="field-label">目标名称</span>
-            <input
-              className="input"
-              maxLength={80}
-              autoFocus
-              required
-              value={jobTitle}
-              onChange={(e) => {
-                setJobTitle(e.target.value);
-                setBaseDesc("");
-                setGoalDesc("");
-              }}
-              disabled={busy}
-              placeholder="例如：前端工程师"
-            />
-          </label>
-          <button type="button" className="back-link" disabled={busy} onClick={fillSample}>
-            填入示例
-          </button>
-          <div className="plan-fields">
-            <label className="form-field">
-              <span className="field-label">学习目标描述</span>
-              <span className="field-hint">
-                你想学会什么、想做到什么程度或做出什么成果？也可以直接粘贴岗位 JD 原文
-              </span>
-              <textarea
-                className="input textarea"
-                data-testid="job-jd-input"
-                placeholder="例如：想学会 React 的组件、状态、路由和数据获取，最后做出一个能对外展示的个人作品集网站。"
-                value={goalDesc}
-                rows={5}
-                disabled={busy}
-                onChange={(e) => setGoalDesc(e.target.value)}
-              />
-            </label>
-
-            <label className="form-field">
-              <span className="field-label">个人当前基础</span>
-              <span className="field-hint">
-                现在的起点是什么：会什么、没接触过什么、每周大概能投入多少时间
-              </span>
-              <textarea
-                className="input textarea"
-                data-testid="job-base-input"
-                placeholder="例如：我会 HTML 和 CSS，没写过 React，每周能抽出 5 小时左右学习。"
-                value={baseDesc}
-                rows={3}
-                disabled={busy}
-                onChange={(e) => setBaseDesc(e.target.value)}
-              />
-            </label>
-          </div>
-
-          <div className="desc-total">已填写 {combinedLength} 字，请简要说明学习目标与现有基础。</div>
-
-          {err && (
-            <div className="alert alert-error" role="alert">
-              <span>{err}</span>
-              {err.includes("AI 生成") && (
-                <button
-                  type="button"
-                  className="btn btn-small btn-ghost"
-                  onClick={() => submit()}
-                  disabled={busy}
-                >
-                  重新生成
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="plan-actions">
-            <button type="submit" className="btn btn-primary btn-lg" data-testid="submit-job" disabled={busy}>
-              {busy ? "AI 正在拆解目标…" : "生成我的学习台阶 →"}
-            </button>
-            {busy && (
-              <span className="muted">正在调用 AI 生成技能树，通常需要 3—10 秒，请不要关闭页面。</span>
-            )}
-          </div>
-        </form>
-      </dialog>
     </>
   );
 }

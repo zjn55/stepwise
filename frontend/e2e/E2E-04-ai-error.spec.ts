@@ -24,8 +24,7 @@ test.fixme("E2E-04 异常：AI_FORMAT_INVALID 显示可重试提示", async ({ p
   });
 
   await page.goto("/");
-  await page.getByTestId("job-title-input").fill("Linux 运维实习生");
-  await page.getByTestId("job-jd-input").fill("负责服务器日常维护。");
+  await page.getByTestId("user-input").fill("负责服务器日常维护。");
   await page.getByTestId("submit-job").click();
 
   // 断言出现错误提示（待 A 补 data-testid="error-banner"），页面没有跳转/白屏
