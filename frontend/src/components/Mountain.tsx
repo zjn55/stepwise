@@ -1,15 +1,16 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Course, UnitItem } from "../api/types";
+import Hiker, { stageIndex } from "./Hiker";
 import { Icon } from "./Cloud";
 
 // 路径坐标为插画宽高的百分比。2–5 个单元按数量选取沿途的转弯处。
 const stops = [
-  [58, 81.8],
-  [68, 69.9],
-  [78.6, 58],
-  [84.3, 39],
-  [81.8, 22.9],
+  [57, 87],
+  [63, 75],
+  [79, 62],
+  [82, 42.5],
+  [78.5, 31],
 ];
 const labels = { done: "已完成", now: "当前单元", lock: "待解锁" };
 export default function Mountain({ course, children }: { course: Course | null; children: ReactNode }) {
@@ -17,7 +18,10 @@ export default function Mountain({ course, children }: { course: Course | null; 
   const [notice, setNotice] = useState("");
   const nav = useNavigate();
   const units = course?.units ?? [];
-  const current = units.find((u) => u.unitId === course?.progress.currentUnitId);
+  const current =
+    course?.progress.completedUnits === units.length
+      ? undefined
+      : units.find((u) => u.unitId === course?.progress.currentUnitId);
   const finished = !!course && course.progress.completedUnits === units.length;
   const state = (u: UnitItem) => (u.status === "completed" ? "done" : current === u ? "now" : "lock");
   function enter(u: UnitItem) {
@@ -33,8 +37,9 @@ export default function Mountain({ course, children }: { course: Course | null; 
       <section className="hero">
         <div className={"scene" + (hidden ? " hidden" : "")}>
           <img className="paint" src="/cloudstep.png" alt="通向云海山顶的石阶" />
+          <Hiker key={course?.id + ":" + course?.progress.completedUnits} course={course} />
           {units.map((u, j) => {
-            const index = Math.round((j * 4) / Math.max(1, units.length - 1));
+            const index = stageIndex(j, units.length);
             const [x, y] = stops[index];
             return (
               <button

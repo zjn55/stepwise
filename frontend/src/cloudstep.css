@@ -1364,3 +1364,100 @@ main {
     padding: 5px 7px;
   }
 }
+
+.hiker {
+  position: absolute;
+  height: clamp(64px, 14%, 150px);
+  aspect-ratio: 46 / 110;
+  transform-origin: center bottom;
+  pointer-events: none;
+  filter: drop-shadow(1px 2px 1px #271a2155);
+}
+.hiker svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: block;
+}
+.hiker::before {
+  content: "";
+  position: absolute;
+  bottom: -2%;
+  left: 5%;
+  width: 115%;
+  height: 6%;
+  background: #5b423868;
+  border-radius: 50%;
+  filter: blur(1px);
+}
+.scene.hidden .hiker {
+  visibility: hidden;
+}
+.hiker.walking {
+  z-index: 2;
+}
+.hiker.walking .stride {
+  transform-origin: center 55px;
+  animation: step-leg 0.44s ease-in-out infinite alternate;
+}
+.hiker.walking .other {
+  animation-delay: -0.44s;
+}
+.hiker.walking svg {
+  animation: step-rise 0.22s ease-in-out infinite alternate;
+}
+@keyframes step-leg {
+  from {
+    transform: rotate(-6deg) scaleY(0.86);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+@keyframes step-rise {
+  to {
+    transform: translateY(-4%);
+  }
+}
+.hiker.celebrate i {
+  position: absolute;
+  top: 20%;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow:
+    -46px 3px #ffbf13,
+    52px 7px #fff,
+    33px -37px #ffe21c,
+    -8px -48px #fff,
+    -33px -29px #ffb32a,
+    39px 36px #ffe098,
+    -46px 45px #fff;
+  animation: summit-burst 1.2s ease-out 2 both;
+}
+@keyframes summit-burst {
+  from {
+    transform: scale(0.1);
+  }
+  to {
+    transform: translateY(-20px) scale(1.65);
+    opacity: 0;
+  }
+}
+@media (max-width: 760px) {
+  .hiker {
+    height: clamp(46px, 14%, 86px);
+  }
+  .scene {
+    mask-image: linear-gradient(transparent, #000 12%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hiker * {
+    animation: none !important;
+  }
+  .hiker i {
+    display: none;
+  }
+}

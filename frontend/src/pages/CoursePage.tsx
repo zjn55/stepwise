@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, completeComponent, completeUnit, getCourse, getLesson } from "../api/client";
 import { markSkillCompleted, recordCourseVisit } from "../api/history";
 import type { AttemptResult, Component, Course, Lesson } from "../api/types";
+import { rememberStart } from "../components/Hiker";
 import RichBody from "../components/RichBody";
 import QuizFlow from "../components/QuizFlow";
 
@@ -45,6 +46,7 @@ export default function CoursePage() {
     setLoadErr("");
     try {
       const c = await getCourse(courseId);
+      rememberStart(c);
       setCourse(c);
       if (c.progress.totalUnits > 0 && c.progress.completedUnits >= c.progress.totalUnits) {
         markSkillCompleted(c.projectId, c.skillId);
