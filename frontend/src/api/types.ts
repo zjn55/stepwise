@@ -167,6 +167,7 @@ export interface CompleteResult {
   nextUnitId: string | null;
   courseProgress: CourseProgress;
   skillCompleted: boolean;
+  unlockedTitles: string[];
 }
 
 export interface Progress {
