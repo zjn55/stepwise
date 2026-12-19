@@ -219,17 +219,17 @@ function splitTableRow(line: string): string[] {
     .map((cell) => cell.trim());
 }
 
-const INLINE_RE =
-  /(`[^`\n]+`|\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\[[^\]\n]+\]\([^)\n]+\)|\*[^*\n]+\*|_[^_\n]+_)/g;
-
 /** 行内 Markdown：行内代码、粗体、斜体、删除线、链接。 */
 function renderInline(text: string): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
   let last = 0;
   let key = 0;
   let m: RegExpExecArray | null;
-  INLINE_RE.lastIndex = 0;
-  while ((m = INLINE_RE.exec(text)) !== null) {
+  // 每次调用使用独立的局部正则：renderInline 会递归处理粗体/斜体/链接内部文本，
+  // 共用同一个 /g 正则会互相重置 lastIndex，导致重复匹配同一片段并无限增长到 OOM。
+  const inlineRe =
+    /(`[^`\n]+`|\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\[[^\]\n]+\]\([^)\n]+\)|\*[^*\n]+\*|_[^_\n]+_)/g;
+  while ((m = inlineRe.exec(text)) !== null) {
     if (m.index > last) parts.push(text.slice(last, m.index));
     const token = m[0];
     if (token.startsWith("`")) {
