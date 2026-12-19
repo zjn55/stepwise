@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { getCourse } from "../api/client";
-import type { Course, CourseProgress, UnitStatus } from "../api/types";
-import "./learning.css";
+import type { Course } from "../api/types";
 
-const STATUS_LABEL: Record<UnitStatus, string> = {
+const STATUS_LABEL: Record<string, string> = {
   not_started: "未开始",
   in_progress: "进行中",
   completed: "已踏稳",
@@ -12,116 +11,73 @@ const STATUS_LABEL: Record<UnitStatus, string> = {
 
 export default function CoursePage() {
   const { courseId = "" } = useParams();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const nav = useNavigate();
   const [course, setCourse] = useState<Course | null>(null);
-  const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
+  const [err, setErr] = useState("");
 
   useEffect(() => {
-    let active = true;
-    getCourse(courseId)
-      .then((value) => { if (active) setCourse(value); })
-      .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "课程读取失败");
-      });
-    return () => { active = false; };
-  }, [courseId, reload]);
+    getCourse(courseId).then(setCourse).catch((e) => setErr(e.message));
+  }, [courseId]);
 
-  const notice = (location.state as { completionNotice?: string } | null)?.completionNotice;
+  if (err) return <p className="text-sm text-seal">{err}</p>;
+  if (!course) return <p className="text-sm text-ink/50">正在读课程…</p>;
+
+  const { progress } = course;
 
   return (
-    <div className="learning-page">
-      <div className="learning-path">
-        <Link to={course ? `/projects/${course.projectId}` : "/"} className="page-back">
-          {course ? "← 返回技能树" : "← 返回首页"}
-        </Link>
-      </div>
-      <header className="learning-heading">
-        <p className="learning-label">课程目录</p>
-        <h1 className="learning-title">{course?.skillName ?? "我的课程"}</h1>
-      </header>
-
-      {error && (
-        <div className="status-message status-message--error flex flex-wrap items-center justify-between gap-3" role="alert" data-testid="error-banner">
-          <p>{error}</p>
-          <button className="btn-ghost text-sm" type="button" onClick={() => { setError(""); setReload((value) => value + 1); }}>重新加载</button>
-        </div>
-      )}
-      {!course && !error && <p className="status-message" role="status">正在加载课程目录…</p>}
-      {course && (
-        <>
-          {notice && <p className="status-message mb-5" role="status">{notice}</p>}
-          <div className="course-spread">
-            <aside className="course-aside">
-              <CourseProgressCard progress={course.progress} />
-            </aside>
-            <section className="min-w-0" aria-labelledby="course-units">
-              <h2 id="course-units" className="learning-index-title">学习单元</h2>
-              {course.units.length === 0 && <p className="status-message">尚未起级</p>}
-              <ol className="course-units">
-                {course.units.map((unit) => {
-                  const current = course.progress.currentUnitId === unit.unitId;
-                  const finished = unit.status === "completed";
-                  const locked = !finished && !current;
-                  return (
-                    <li
-                      key={unit.unitId}
-                      data-testid="unit-item"
-                      aria-current={current ? "step" : undefined}
-                      className="course-unit"
-                      data-state={current ? "current" : finished ? "complete" : "locked"}
-                    >
-                      <div className="course-unit-order">第 <span>{unit.order}</span> 级</div>
-                      <div className="course-unit-copy">
-                        <p className={finished ? "seal" : "course-unit-state"}>
-                          {locked ? "待解锁" : current && unit.status === "not_started" ? "可以开始" : STATUS_LABEL[unit.status]}
-                        </p>
-                        <h3>{unit.title}</h3>
-                        {unit.learningObjectives.length > 0 && (
-                          <p>{unit.learningObjectives.join(" · ")}</p>
-                        )}
-                        <p className="course-unit-time">
-                          约 {unit.estimatedMinutes} 分钟
-                          {unit.bestScore !== null && ` · 最好成绩 ${unit.bestScore} 分`}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className={current ? "btn course-unit-action" : "learning-link course-unit-action"}
-                        disabled={locked}
-                        onClick={() => navigate(`/courses/${courseId}/units/${unit.unitId}`, { state: { unitOrder: unit.order } })}
-                      >
-                        {finished ? "再学一遍" : locked ? "尚未解锁" : unit.status === "in_progress" ? "继续学习" : "进入本级"}
-                        {!locked && <span aria-hidden="true">→</span>}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
+    <div className="space-y-6">
+      <section className="space-y-2">
+        <p className="text-sm text-ink/50">技能</p>
+        <h1 className="text-xl font-serif">{course.skillName}</h1>
+        <div className="flex items-center gap-3">
+          <div className="h-2 w-64 overflow-hidden rounded-full bg-line">
+            <div className="h-full bg-step" style={{ width: `${progress.percent}%` }} />
           </div>
-        </>
+          <span className="text-xs text-ink/60">
+            {progress.completedUnits}/{progress.totalUnits} 级 · {progress.percent}%
+          </span>
+        </div>
+      </section>
+
+      <ol className="space-y-3">
+        {course.units.map((unit) => {
+          const locked = unit.status !== "completed" && progress.currentUnitId !== unit.unitId;
+          return (
+            <li
+              key={unit.unitId}
+              data-testid="unit-item"
+              className={`card flex items-center justify-between gap-4 ${locked ? "opacity-60" : ""}`}
+            >
+              <div>
+                <p className="font-medium">
+                  第 {unit.order} 级 · {unit.title}
+                </p>
+                <p className="mt-1 text-xs text-ink/60">{unit.learningObjectives.join(" · ")}</p>
+                <p className="mt-1 text-xs text-ink/40">
+                  约 {unit.estimatedMinutes} 分钟
+                  {unit.bestScore !== null && ` · 最好成绩 ${unit.bestScore}`}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                <span className={unit.status === "completed" ? "seal" : "text-xs text-ink/50"}>
+                  {STATUS_LABEL[unit.status]}
+                </span>
+                <button
+                  className="btn px-3 py-1 text-sm"
+                  disabled={locked}
+                  onClick={() => nav(`/courses/${courseId}/units/${unit.unitId}`)}
+                >
+                  {unit.status === "completed" ? "再走一遍" : "踏这一级"}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+
+      {progress.currentUnitId === null && (
+        <p className="seal">这一科结业了，回技能树挑下一个。</p>
       )}
     </div>
-  );
-}
-
-function CourseProgressCard({ progress }: { progress: CourseProgress }) {
-  const { totalUnits, completedUnits, percent, currentUnitId } = progress;
-  return (
-    <section className="learning-cover course-progress" aria-labelledby="course-progress">
-      <h2 id="course-progress" className="learning-label">学习进度</h2>
-      <p className="progress-number">{percent}<span>%</span></p>
-      <div className="progress-track" role="progressbar" aria-label="课程完成百分比" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-        <div className="progress-fill" style={{ width: `${percent}%` }} />
-      </div>
-      <p className="progress-summary">已踏稳 {completedUnits} 级 / 共 {totalUnits} 级</p>
-      {totalUnits > 0 && currentUnitId === null && (
-        <p className="progress-finish">
-          <span>登顶</span> 这一科结业了
-        </p>
-      )}
-    </section>
   );
 }

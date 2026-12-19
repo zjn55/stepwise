@@ -30,8 +30,6 @@ export interface Project {
   createdAt: string;
   generatedAt: string | null;
   skillTree: SkillTree | null;
-  /** 已完成的技能 id 列表；后端目前不返回（页面按“无已完成技能”渲染） */
-  completedSkillIds?: string[];
 }
 
 export interface CourseProgress {

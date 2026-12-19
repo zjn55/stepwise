@@ -1,139 +1,74 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ApiError, createCourse, getProject } from "../api/client";
+import { useNavigate, useParams } from "react-router-dom";
+import { createCourse, getProject } from "../api/client";
 import type { Project, SkillNode } from "../api/types";
-import "./learning.css";
 
 export default function SkillTreePage() {
   const { projectId = "" } = useParams();
-  const navigate = useNavigate();
+  const nav = useNavigate();
   const [project, setProject] = useState<Project | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [err, setErr] = useState("");
   const [busySkill, setBusySkill] = useState("");
-  const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    getProject(projectId)
-      .then((value) => { if (active) setProject(value); })
-      .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause : new Error("技能树读取失败"));
-      });
-    return () => { active = false; };
-  }, [projectId, reload]);
+    getProject(projectId).then(setProject).catch((e) => setErr(e.message));
+  }, [projectId]);
 
   async function start(skill: SkillNode) {
     if (busySkill) return;
     setBusySkill(skill.id);
-    setError(null);
+    setErr("");
     try {
       const course = await createCourse(projectId, skill.id);
-      navigate(`/courses/${course.id}`);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause : new Error("打开课程失败"));
+      nav(`/courses/${course.id}`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "打开课程失败");
     } finally {
       setBusySkill("");
     }
   }
 
-  const categories = (project?.skillTree?.nodes ?? [])
-    .filter((node) => node.kind === "category")
-    .map((node) => ({ ...node, children: node.children.filter((child) => child.kind === "skill") }))
-    .filter((node) => node.children.length > 0);
-  const skillCount = categories.reduce((total, category) => total + category.children.length, 0);
-  const completedSkills = new Set(project?.completedSkillIds);
-  const description = project?.jobDescription ?? "";
+  if (err && !project) return <p className="text-sm text-seal">{err}</p>;
+  if (!project) return <p className="text-sm text-ink/50">正在读技能树…</p>;
 
   return (
-    <div className="learning-page">
-      <div className="learning-path">
-        <Link to="/" className="page-back">← 返回首页</Link>
-      </div>
+    <div className="space-y-6">
+      <section>
+        <p className="text-sm text-ink/50">目标</p>
+        <h1 className="text-xl font-serif">{project.jobTitle}</h1>
+        <p className="mt-1 text-xs text-ink/40">{project.jobDescription}</p>
+      </section>
 
-      {error && (
-        <div className="status-message status-message--error mb-5 flex flex-wrap items-center justify-between gap-3" role="alert" data-testid="error-banner">
-          <p>{error.message}</p>
-          {!project && (error instanceof ApiError && error.status === 404
-            ? <Link to="/" className="btn-ghost text-sm">返回首页</Link>
-            : <button className="btn-ghost text-sm" type="button" onClick={() => { setError(null); setReload((value) => value + 1); }}>重新加载</button>
-          )}
-        </div>
-      )}
-      {!project && !error && (
-        <p className="status-message" role="status">正在加载技能树…</p>
-      )}
+      {err && <p className="text-sm text-seal">{err}</p>}
 
-      {project && (
-        <div className="skill-spread">
-          <div className="learning-cover skill-cover">
-            <p className="learning-label">学习目标</p>
-            <h1 className="learning-cover-title">{project.jobTitle}</h1>
-            {description.length > 160 ? (
-              <details className="skill-description">
-                <summary>查看目标描述</summary>
-                <p>{description}</p>
-              </details>
-            ) : <p className="skill-description">{description}</p>}
-            {skillCount > 0 && (
-              <p className="skill-overview">
-                {categories.length} 个分类<span aria-hidden="true">/</span>已完成 {completedSkills.size} / {skillCount} 项技能
-              </p>
-            )}
-          </div>
-          <section aria-labelledby="skill-groups" className="skill-index">
-            <h2 id="skill-groups" className="learning-index-title">选择一项技能开始</h2>
-            {skillCount === 0 && (
-              <div className="space-y-3">
-                <h3 className="font-serif text-xl">尚未起级</h3>
-                <p className="text-sm text-ink/65">这个目标还没有可学习的技能。</p>
-                <Link to="/" className="btn-ghost">返回首页</Link>
-              </div>
-            )}
-            {categories.map((category) => (
-              <section key={category.id} data-testid="tree-category" className="skill-group">
-                <header className="skill-group-heading">
-                  <h3>{category.name}</h3>
-                  {category.description && <p>{category.description}</p>}
-                </header>
-                <ul>
-                  {category.children.map((skill) => {
-                    const completed = completedSkills.has(skill.id);
-                    return (
-                      <li key={skill.id} data-testid="skill-card" className="skill-entry">
-                        <div className="skill-identity">
-                          <span className="skill-completion-mark" data-completed={completed} aria-hidden="true">
-                            {completed && "✓"}
-                          </span>
-                          <div>
-                            <div className="skill-entry-title">
-                              <h4>{skill.name}</h4>
-                              {completed ? (
-                                <span className="skill-completed-label" data-testid="skill-completed">已完成</span>
-                              ) : <span className="sr-only">未完成</span>}
-                            </div>
-                            {skill.description && <p>{skill.description}</p>}
-                            {skill.jobRelevance && <p className="skill-relevance">{skill.jobRelevance}</p>}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          data-testid="start-course"
-                          className="learning-link"
-                          disabled={Boolean(busySkill)}
-                          onClick={() => start(skill)}
-                        >
-                          {busySkill === skill.id ? "正在准备课程…" : completed ? "复习课程" : "开始学习"}
-                          {busySkill !== skill.id && <span aria-hidden="true">↗</span>}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
+      <div className="grid gap-4 md:grid-cols-2">
+        {(project.skillTree?.nodes ?? []).map((cat) => (
+          <section key={cat.id} className="card space-y-3">
+            <h2 className="font-serif text-lg">{cat.name}</h2>
+            <ul className="space-y-3">
+              {cat.children.map((skill) => (
+                <li key={skill.id} data-testid="skill-card" className="rounded-lg border border-line bg-paper/60 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-medium">{skill.name}</p>
+                      <p className="mt-1 text-xs text-ink/60">{skill.description}</p>
+                      {skill.jobRelevance && <p className="mt-1 text-xs text-step">对应 JD：{skill.jobRelevance}</p>}
+                    </div>
+                    <button
+                      data-testid="start-course"
+                      className="btn shrink-0 px-3 py-1 text-sm"
+                      disabled={Boolean(busySkill)}
+                      onClick={() => start(skill)}
+                    >
+                      {busySkill === skill.id ? "拆单元…" : "开始学习"}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </section>
-        </div>
-      )}
+        ))}
+      </div>
     </div>
   );
 }
