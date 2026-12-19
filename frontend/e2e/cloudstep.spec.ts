@@ -1,0 +1,96 @@
+import { test, expect } from "@playwright/test";
+
+// Run with VITE_USE_MOCK=false against a disposable backend with AI_MODE=fake.
+test("云阶：从访客规划到账号合并、登录续学", async ({ page }) => {
+  const base = process.env.E2E_BASE_URL ?? "http://localhost:5173";
+  const response = await page.request.get(base + "/healthz");
+  expect((await response.json()).aiMode).toBe("fake");
+  const id = (name: string) => page.getByTestId(name);
+  const shot = async (name: string) => {
+    if (process.env.CLOUD_SHOTS)
+      await page.screenshot({ path: process.env.CLOUD_SHOTS + "/" + name + ".png", fullPage: true });
+  };
+  const checkWidth = async () =>
+    expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await expect(page.locator(".suggestions")).toBeVisible();
+  await shot("new");
+  await id("job-title-input").fill("Linux 运维实习生");
+  await id("confirm-job-title").click();
+  await id("job-jd-input").fill("负责 Linux 服务器维护、文件权限设置和进程管理。");
+  await id("submit-job").click();
+  await expect(id("skill-tree-graph")).toBeVisible();
+  await shot("tree");
+  await page.locator(".skill-card").filter({ hasText: "Linux 文件权限管理" }).first().click();
+  await expect(id("lesson-resource")).toBeVisible();
+  await shot("lesson");
+  await page.locator(".pager-tab").nth(1).click();
+  await expect(id("lesson-resource")).toBeVisible();
+  await page.locator(".pager-tab").nth(2).click();
+  const confirm = () => page.getByRole("button", { name: "确认答案" }).click();
+  const next = () => page.getByRole("button", { name: /下一题/ }).click();
+  await page.locator(".option").nth(0).click();
+  await confirm();
+  await expect(page.locator(".feedback-wrong")).toBeVisible();
+  await page.locator(".option").nth(1).click();
+  await confirm();
+  await next();
+  for (const n of [0, 1, 3]) await page.locator(".option").nth(n).click();
+  await confirm();
+  await next();
+  await page.locator(".quiz-blank").fill("-l");
+  await confirm();
+  await expect(page.locator(".course-progress-row strong")).toHaveText("33%");
+  await page.locator(".rail .brand").click();
+  await expect(page.locator(".point")).toHaveCount(3);
+  await expect(page.locator(".point.done")).toHaveCount(1);
+  await expect(page.locator(".percent b")).toHaveText("33%");
+  await page.locator(".point.lock").click();
+  await expect(page.locator(".lock-tip")).toBeVisible();
+  await page.locator(".lock-tip").click();
+  await page.locator(".toggle").click();
+  await expect(page.locator(".point.now")).toBeHidden();
+  await page.locator(".toggle").click();
+  await id("login-entry").click();
+  await id("auth-tab-register").click();
+  const username = "云阶_" + Date.now();
+  const password = "Local-" + Date.now();
+  await id("auth-username").fill(username);
+  await id("auth-password").fill(password);
+  await id("auth-submit").click();
+  await expect(page.locator(".point.now")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".point.now")).toBeVisible();
+  await expect(page.locator(".hello")).toContainText(username);
+  await shot("home");
+  for (const width of [1024, 820, 390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await checkWidth();
+    if (width === 390) await shot("phone");
+  }
+  await page.getByLabel("打开导航").click();
+  await page.getByText("我的路径", { exact: true }).click();
+  await expect(page.locator(".history-main")).toContainText("Linux 运维实习生");
+  await checkWidth();
+  await page.getByLabel("打开导航").click();
+  await page.locator(".navbtn").filter({ hasText: "学习记录" }).click();
+  await expect(id("history-list")).toContainText("Linux 文件权限管理");
+  await checkWidth();
+  await page.getByLabel("打开导航").click();
+  await page.locator(".signout").click();
+  await expect(page.locator(".suggestions")).toBeVisible();
+  await expect(id("continue-last")).toHaveCount(0);
+  await page.locator('.mobile a[href="/login"]').click();
+  await checkWidth();
+  await id("auth-username").fill(username);
+  await id("auth-password").fill(password);
+  await id("auth-submit").click();
+  await page.locator(".point.now").click();
+  await expect(page.locator(".unit-item.active")).toContainText("第 2 级");
+  await expect(id("learning-card")).toBeVisible();
+  await checkWidth();
+  await shot("phone-lesson");
+  expect(errors).toEqual([]);
+});

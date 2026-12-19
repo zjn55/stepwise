@@ -26,7 +26,7 @@ export default function CoursePage() {
   const [loading, setLoading] = useState(true);
   const [loadErr, setLoadErr] = useState("");
 
-  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(paramUnitId ?? null);
+  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [lessonLoading, setLessonLoading] = useState(false);
   const [lessonErr, setLessonErr] = useState("");
@@ -56,7 +56,9 @@ export default function CoursePage() {
         skillName: c.skillName,
         jobTitle: "",
       });
-      const validParam = paramUnitId && c.units.some((u) => u.unitId === paramUnitId);
+      const validParam = paramUnitId && c.units.some(
+        (u) => u.unitId === paramUnitId && (u.status === "completed" || u.unitId === c.progress.currentUnitId),
+      );
       setSelectedUnitId((prev) => {
         if (validParam) return paramUnitId!;
         if (prev && c.units.some((u) => u.unitId === prev)) return prev;
@@ -126,6 +128,7 @@ export default function CoursePage() {
   function selectUnit(uid: string) {
     if (!isUnlocked(uid) || pageBusy || finishing) return;
     setLockedNotice("");
+    if (uid === selectedUnitId) return;
     setSelectedUnitId(uid);
     setLesson(null);
     setPageIndex(0);
@@ -143,7 +146,7 @@ export default function CoursePage() {
     const req = (async () => {
       await completeComponent(courseId, unitId, comp.componentId);
       setLesson((prev) =>
-        prev
+        prev?.unitId === unitId
           ? {
               ...prev,
               components: prev.components.map((c) =>
