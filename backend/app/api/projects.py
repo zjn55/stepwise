@@ -56,9 +56,7 @@ async def _create_project(db: Session, user_id: str, body: CreateProjectIn):
     if template is not None:
         effective_input = template["prompt"]
         if body.user_input:
-            effective_input = (
-                f"{effective_input}\n\n用户补充说明：\n{body.user_input}"
-            )
+            effective_input = f"{effective_input}\n\n用户补充说明：\n{body.user_input}"
     elif body.user_input:
         effective_input = body.user_input
     else:

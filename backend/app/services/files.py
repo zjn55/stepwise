@@ -178,7 +178,9 @@ def parse_file_ids(project: Project) -> list[str]:
         return []
 
 
-def get_user_files(db: Session, user_id: str, file_ids: list[str]) -> list[UploadedFile]:
+def get_user_files(
+    db: Session, user_id: str, file_ids: list[str]
+) -> list[UploadedFile]:
     """按请求顺序取出属于当前用户的附件；缺失或越权一律 404。"""
     unique_ids = list(dict.fromkeys(fid for fid in file_ids if fid))
     if not unique_ids:
@@ -203,11 +205,7 @@ def build_learning_context(db: Session, project: Project) -> str:
     """把项目保存的用户原文和附件文本拼成统一学习上下文，供单元规划 / 课堂生成使用。"""
     file_ids = parse_file_ids(project)
     if file_ids:
-        rows = (
-            db.query(UploadedFile)
-            .filter(UploadedFile.id.in_(file_ids))
-            .all()
-        )
+        rows = db.query(UploadedFile).filter(UploadedFile.id.in_(file_ids)).all()
         by_id = {row.id: row for row in rows}
         attachments = [
             AttachmentText(name=by_id[fid].name, text=by_id[fid].text_content or "")

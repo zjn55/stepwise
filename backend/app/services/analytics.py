@@ -98,9 +98,7 @@ def track_goal(
 
 def template_usage_counts(db: Session) -> dict[str, int]:
     rows = (
-        db.query(GoalPopularity)
-        .filter(GoalPopularity.template_id.is_not(None))
-        .all()
+        db.query(GoalPopularity).filter(GoalPopularity.template_id.is_not(None)).all()
     )
     counts: dict[str, int] = {}
     for row in rows:
@@ -146,8 +144,7 @@ def _latest_courses(db: Session, project_ids: list[str]) -> list[Course]:
 def latest_courses_for_user(db: Session, user_id: str) -> list[Course]:
     """返回当前用户每个项目、每个技能下版本最新的课程。"""
     project_ids = [
-        row[0]
-        for row in db.query(Project.id).filter(Project.user_id == user_id).all()
+        row[0] for row in db.query(Project.id).filter(Project.user_id == user_id).all()
     ]
     return _latest_courses(db, project_ids)
 
@@ -370,9 +367,7 @@ ACHIEVEMENTS: list[dict] = [
 def evaluate_achievements(db: Session, user_id: str) -> AchievementsOut:
     """根据当前统计评估成就，首次达成的写入 user_achievements 并返回完整列表。"""
     _, metrics = _compute(db, user_id)
-    rows = (
-        db.query(UserAchievement).filter(UserAchievement.user_id == user_id).all()
-    )
+    rows = db.query(UserAchievement).filter(UserAchievement.user_id == user_id).all()
     existing = {row.achievement_id: row for row in rows}
     changed = False
     timestamp = now()

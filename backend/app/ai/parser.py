@@ -237,7 +237,9 @@ def parse_skill_tree(text: str) -> SkillTreeDoc:
             f"{job_title}\n{job_summary}".encode("utf-8")
         ).hexdigest()[:8]
         tree_id = f"tree_{digest}"
-    return SkillTreeDoc(tree_id=tree_id, title=job_title, summary=job_summary, nodes=top)
+    return SkillTreeDoc(
+        tree_id=tree_id, title=job_title, summary=job_summary, nodes=top
+    )
 
 
 def _parse_node(

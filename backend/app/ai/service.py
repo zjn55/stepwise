@@ -67,9 +67,7 @@ async def generate_unit_plan(
     if settings.ai_mode != "real":
         return fake.fake_unit_plan(skill_id, skill_name)
 
-    prompt = prompts.unit_plan_prompt(
-        skill_id, skill_name, skill_description, context
-    )
+    prompt = prompts.unit_plan_prompt(skill_id, skill_name, skill_description, context)
     return await _generate(
         prompt,
         MAX_TOKENS["unit_plan"],

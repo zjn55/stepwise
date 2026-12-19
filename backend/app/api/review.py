@@ -153,7 +153,11 @@ def submit_review(
         doc = UnitLessonDoc.model_validate_json(lesson.parsed_document)
         quiz = doc.quiz()
         question = next(
-            (q for q in (quiz.questions if quiz else []) if q.question_id == item.question_id),
+            (
+                q
+                for q in (quiz.questions if quiz else [])
+                if q.question_id == item.question_id
+            ),
             None,
         )
         if question is None:

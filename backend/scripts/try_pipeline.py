@@ -128,7 +128,9 @@ async def run(args: argparse.Namespace) -> int:
     print(f"岗位描述：{jd}")
 
     # ---------------- 第 1 步：技能树 ----------------
-    section("第 1 步：统一输入 → 技能树  generate_skill_tree(user_input, attachments=None)")
+    section(
+        "第 1 步：统一输入 → 技能树  generate_skill_tree(user_input, attachments=None)"
+    )
     print(
         "处理流程：拼提示词 → 调 DeepSeek → 去代码块包裹 → parser 解析 → validators 校验（T1-T8）"
     )

@@ -13,9 +13,7 @@ router = APIRouter(prefix="/api/plan-templates", tags=["plan-templates"])
 
 
 @router.get("", response_model=PlanTemplatesOut, summary="读取预设学习计划模板")
-def list_templates(
-    user_id: str = Depends(require_user), db: Session = Depends(get_db)
-):
+def list_templates(user_id: str = Depends(require_user), db: Session = Depends(get_db)):
     del user_id  # 模板列表对所有已识别用户一致；仍要求携带身份头
     counts = template_usage_counts(db)
     return PlanTemplatesOut(

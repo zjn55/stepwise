@@ -134,7 +134,9 @@ class StudyEvent(Base):
     __tablename__ = "study_events"
     id = Column(String, primary_key=True)
     user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
-    kind = Column(String, nullable=False)  # project_created|component_completed|quiz_submitted|unit_completed|review_submitted
+    kind = Column(
+        String, nullable=False
+    )  # project_created|component_completed|quiz_submitted|unit_completed|review_submitted
     ref_id = Column(String, nullable=False, default="")
     title = Column(String, nullable=False, default="")
     detail = Column(Text, nullable=False, default="{}")  # JSON 对象

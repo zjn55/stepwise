@@ -34,9 +34,7 @@ def make_docx(text: str) -> bytes:
     xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-        "<w:body><w:p><w:r><w:t>"
-        + text
-        + "</w:t></w:r></w:p></w:body></w:document>"
+        "<w:body><w:p><w:r><w:t>" + text + "</w:t></w:r></w:p></w:body></w:document>"
     )
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
@@ -79,7 +77,9 @@ def test_upload_parses_txt_docx_pdf(client, headers):
     txt = client.post(
         "/api/files",
         headers=headers,
-        files={"file": ("笔记.txt", "实验指导书：第一章 权限模型".encode(), "text/plain")},
+        files={
+            "file": ("笔记.txt", "实验指导书：第一章 权限模型".encode(), "text/plain")
+        },
     )
     assert txt.status_code == 201, txt.text
     body = txt.json()
@@ -113,7 +113,9 @@ def test_upload_parses_txt_docx_pdf(client, headers):
     pdf = client.post(
         "/api/files",
         headers=headers,
-        files={"file": ("slides.pdf", make_pdf("Linux permissions"), "application/pdf")},
+        files={
+            "file": ("slides.pdf", make_pdf("Linux permissions"), "application/pdf")
+        },
     )
     assert pdf.status_code == 201, pdf.text
     assert pdf.json()["textLength"] >= len("Linux permissions")
@@ -202,7 +204,9 @@ def test_unified_project_passes_attachments_into_tree_course_and_lesson(
     assert project["jobDescription"] == user_input
     assert captured["input"] == user_input
     assert captured["attachments"] == [
-        AttachmentText(name="实验指导书.txt", text="第一章：Linux 权限，重点内容是 rwx。")
+        AttachmentText(
+            name="实验指导书.txt", text="第一章：Linux 权限，重点内容是 rwx。"
+        )
     ]
 
     course = client.post(
@@ -285,9 +289,7 @@ def test_plan_templates_create_project_and_update_popularity(
     cs = next(item for item in after if item["id"] == "cs_foundations")
     assert cs["usageCount"] == 1
 
-    popular = client.get("/api/goals/popular?limit=30", headers=headers).json()[
-        "items"
-    ]
+    popular = client.get("/api/goals/popular?limit=30", headers=headers).json()["items"]
     cs_pop = next(item for item in popular if item["goal"] == "计算机基础")
     assert cs_pop["count"] == 1
     assert cs_pop["templateId"] == "cs_foundations"
@@ -387,8 +389,7 @@ def test_learning_stats_and_achievements(client, headers):
     again = client.get("/api/achievements", headers=headers).json()
     again_map = {item["id"]: item for item in again["items"]}
     assert (
-        again_map["first_project"]["unlockedAt"]
-        == by_id["first_project"]["unlockedAt"]
+        again_map["first_project"]["unlockedAt"] == by_id["first_project"]["unlockedAt"]
     )
 
 

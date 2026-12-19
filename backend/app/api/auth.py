@@ -119,14 +119,10 @@ def merge_guest(
     # v1.3：新表也随访客合并迁移到账号，避免登录后附件、统计、复习记录丢失。
     for model in (UploadedFile, StudyEvent, ReviewItem):
         db.execute(
-            update(model)
-            .where(model.user_id == guest.id)
-            .values(user_id=user.id)
+            update(model).where(model.user_id == guest.id).values(user_id=user.id)
         )
     guest_achievements = (
-        db.query(UserAchievement)
-        .filter(UserAchievement.user_id == guest.id)
-        .all()
+        db.query(UserAchievement).filter(UserAchievement.user_id == guest.id).all()
     )
     if guest_achievements:
         owned = {
