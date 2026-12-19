@@ -4,14 +4,14 @@ export default {
   theme: {
     extend: {
       colors: {
-        paper: "#f5f2e9",
-        ink: "#202820",
+        paper: "#f7f3ea",
+        ink: "#1f1c18",
         seal: "#a8342a",
-        step: "#2b5142",
-        line: "#d9d4c6",
+        step: "#2f5d50",
+        line: "#ddd4c4",
       },
       fontFamily: {
-        serif: ["var(--serif)"],
+        serif: ['"Songti SC"', '"Source Han Serif SC"', "serif"],
       },
     },
   },

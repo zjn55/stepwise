@@ -10,9 +10,11 @@
 from __future__ import annotations
 
 import difflib
+import ipaddress
 import logging
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from .models import Question, SkillNode, SkillTreeDoc, UnitLessonDoc, UnitPlanDoc
 
@@ -61,6 +63,30 @@ _RESERVED_MARKERS = (
 
 _PASS_SCORE_TIERS = (60, 70, 80, 90)
 
+# L14 用：占位域名 / 不可作为公开资料链接的后缀
+_PLACEHOLDER_HOSTS = (
+    "example.com",
+    "www.example.com",
+    "example.org",
+    "www.example.org",
+    "example.net",
+    "www.example.net",
+    "test.com",
+    "www.test.com",
+)
+_PLACEHOLDER_PREFIXES = (
+    "yourdomain.",
+    "your-site.",
+    "yoursite.",
+    "your-website.",
+    "yourwebsite.",
+    "website.",
+    "placeholder.",
+)
+_BAD_HOST_SUFFIXES = (".local", ".test", ".invalid", ".example", ".localhost")
+_HOST_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_TLD_RE = re.compile(r"^[a-z]{2,24}$")
+
 
 @dataclass
 class RuleError:
@@ -102,6 +128,52 @@ def _has_reserved(text: str) -> str | None:
     for w in _RESERVED_MARKERS:
         if w in (text or ""):
             return w
+    return None
+
+
+def _resource_url_problem(raw_url: str) -> str | None:
+    """L14：返回 URL 不合法的原因；合法返回 None。"""
+    url = (raw_url or "").strip()
+    if not url:
+        return "RESOURCE_URL 不能为空"
+    if len(url) > 500:
+        return "RESOURCE_URL 长度不能超过 500 字符"
+    if any(ch.isspace() or ord(ch) < 32 for ch in url):
+        return "RESOURCE_URL 不能包含空白或控制字符"
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return "RESOURCE_URL 不是合法的 URL"
+    if parsed.scheme.lower() not in ("http", "https"):
+        return "RESOURCE_URL 必须以 http:// 或 https:// 开头"
+    if not parsed.netloc or not parsed.hostname:
+        return "RESOURCE_URL 缺少域名"
+    if parsed.username or parsed.password:
+        return "RESOURCE_URL 不允许包含账号密码"
+    try:
+        port = parsed.port
+    except ValueError:
+        return "RESOURCE_URL 的端口不合法"
+    if port is not None and not (1 <= port <= 65535):
+        return "RESOURCE_URL 的端口不合法"
+    host = parsed.hostname.rstrip(".").lower()
+    if host == "localhost" or host.endswith(_BAD_HOST_SUFFIXES):
+        return f"RESOURCE_URL 不能使用本地或保留域名（{host}）"
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return "RESOURCE_URL 不能直接使用 IP 地址"
+    if "." not in host:
+        return f"RESOURCE_URL 的域名不完整（{host}）"
+    if host in _PLACEHOLDER_HOSTS or host.startswith(_PLACEHOLDER_PREFIXES):
+        return f"RESOURCE_URL 不能使用占位域名（{host}）"
+    labels = host.split(".")
+    if any(not _HOST_LABEL_RE.match(label) for label in labels):
+        return f"RESOURCE_URL 的域名格式不合法（{host}）"
+    if not _TLD_RE.match(labels[-1]):
+        return f"RESOURCE_URL 的顶级域不合法（{host}）"
     return None
 
 
@@ -433,7 +505,72 @@ def validate_unit_lesson(
                     len(c.body),
                 )
                 c.body = c.body[:1500]
+
+            # L13 / L14：每个 lesson / example 必须带 1 条标题 + 链接，且链接格式/域名合法
+            if c.resource is None:
+                errors.append(
+                    RuleError(
+                        "L13",
+                        f"{c.type} 组件「{c.component_id}」缺少 RESOURCE_TITLE / RESOURCE_URL",
+                        f"{path}.resource",
+                    )
+                )
+            else:
+                title = (c.resource.title or "").strip()
+                url = (c.resource.url or "").strip()
+                if not title:
+                    errors.append(
+                        RuleError(
+                            "L13",
+                            f"{c.type} 组件「{c.component_id}」的 RESOURCE_TITLE 不能为空",
+                            f"{path}.resource.title",
+                        )
+                    )
+                else:
+                    if not (2 <= len(title) <= 80):
+                        errors.append(
+                            RuleError(
+                                "L13",
+                                f"{c.type} 组件「{c.component_id}」的 RESOURCE_TITLE 长度必须为 2—80 字，实际 {len(title)} 字",
+                                f"{path}.resource.title",
+                            )
+                        )
+                    bad_title = _has_reserved(title)
+                    if bad_title:
+                        errors.append(
+                            RuleError(
+                                "L13",
+                                f"{c.type} 组件「{c.component_id}」的 RESOURCE_TITLE 出现保留标记「{bad_title}」",
+                                f"{path}.resource.title",
+                            )
+                        )
+                if not url:
+                    errors.append(
+                        RuleError(
+                            "L13",
+                            f"{c.type} 组件「{c.component_id}」的 RESOURCE_URL 不能为空",
+                            f"{path}.resource.url",
+                        )
+                    )
+                else:
+                    problem = _resource_url_problem(url)
+                    if problem:
+                        errors.append(
+                            RuleError(
+                                "L14",
+                                f"{c.type} 组件「{c.component_id}」：{problem}",
+                                f"{path}.resource.url",
+                            )
+                        )
         elif c.type == "quiz":
+            if c.resource is not None:
+                errors.append(
+                    RuleError(
+                        "L13",
+                        f"quiz 组件「{c.component_id}」不得包含 RESOURCE_TITLE / RESOURCE_URL",
+                        f"{path}.resource",
+                    )
+                )
             # L6 quiz 题量 2—6；PASS_SCORE 取 60/70/80/90 最近档
             if not (2 <= len(c.questions) <= 6):
                 errors.append(

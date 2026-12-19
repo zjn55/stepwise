@@ -41,7 +41,22 @@ def install_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(RequestValidationError)
-    async def _validation(_: Request, exc: RequestValidationError):
+    async def _validation(request: Request, exc: RequestValidationError):
+        # 不回显 Pydantic 的 input，缺失字段时它可能包含整个密码请求。
+        if request.url.path.startswith("/api/auth/"):
+            field = exc.errors()[0]["loc"][-1]
+            if request.url.path.endswith("/merge-guest"):
+                reason = "GUEST_ID_INVALID"
+            elif field == "password":
+                reason = "PASSWORD_INVALID"
+            else:
+                reason = "USERNAME_INVALID"
+            return JSONResponse(
+                status_code=422,
+                content=_body(
+                    "VALIDATION_FAILED", "请求体字段不合法", {"reason": reason}
+                ),
+            )
         return JSONResponse(
             status_code=422,
             content=_body(

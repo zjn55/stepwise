@@ -1,4 +1,4 @@
-"""六张表。字段与 docs/施工文档.md 5.3 的 DDL 一一对应。"""
+"""业务表与 v1.2 用户会话。"""
 
 from datetime import datetime, timezone
 
@@ -27,6 +27,18 @@ class User(Base):
     __tablename__ = "users"
     id = Column(String, primary_key=True)
     created_at = Column(String, nullable=False, default=now)
+
+    username = Column(String(64), nullable=True, unique=True, index=True)
+    password_hash = Column(String(255), nullable=True)
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    created_at = Column(String, nullable=False, default=now)
+    expires_at = Column(String, nullable=False)
+    revoked_at = Column(String)
 
 
 class Project(Base):

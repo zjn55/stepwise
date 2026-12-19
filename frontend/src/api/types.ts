@@ -30,8 +30,6 @@ export interface Project {
   createdAt: string;
   generatedAt: string | null;
   skillTree: SkillTree | null;
-  /** 已完成的技能 id 列表；后端目前不返回（页面按“无已完成技能”渲染） */
-  completedSkillIds?: string[];
 }
 
 export interface CourseProgress {
@@ -79,6 +77,11 @@ export interface Question {
   knowledgePoints: string[];
 }
 
+export interface ResourceLink {
+  title: string;
+  url: string;
+}
+
 export interface Component {
   componentId: string;
   type: ComponentType;
@@ -86,6 +89,8 @@ export interface Component {
   required: boolean;
   state: UnitStatus;
   body: string | null;
+  /** lesson / example 必有；quiz 必为 null；旧缓存可能为 null */
+  resource: ResourceLink | null;
   passScore: number | null;
   allowRetry: boolean | null;
   questions: Question[] | null;
@@ -145,6 +150,22 @@ export interface Progress {
   currentUnitId: string | null;
   units: { unitId: string; status: UnitStatus; bestScore: number | null }[];
   percent: number;
+}
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  createdAt: string;
+}
+
+export interface AuthSession {
+  token: string;
+  user: AuthUser;
+}
+
+export interface MergeGuestResult {
+  mergedProjects: number;
+  mergedCourses: number;
 }
 
 export interface ApiErrorBody {

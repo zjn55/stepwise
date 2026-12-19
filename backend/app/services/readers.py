@@ -14,6 +14,7 @@ from ..schemas import (
     OptionOut,
     ProjectOut,
     QuestionOut,
+    ResourceLinkOut,
     SkillNodeOut,
     SkillTreeOut,
     UnitItemOut,
@@ -151,6 +152,9 @@ def lesson_out(lesson: Lesson, states: dict[str, str]) -> LessonOut:
                     required=c.required,
                     state=state,
                     body=c.body,
+                    resource=ResourceLinkOut(title=c.resource.title, url=c.resource.url)
+                    if c.resource
+                    else None,
                 )
             )
     return LessonOut(
