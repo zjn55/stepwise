@@ -174,7 +174,7 @@ npm run dev
 
 - [项目文档与演示路线](docs/期末项目文档.md)涵盖八部分，列出界面入口、协作证据及验证边界。
 - 前端已接入学习日历、个人中心与 Markdown 教程，AI 输出协议为 v1.4。访客或账号可建课。提交一段话、附件或预设计划后，服务端推断标题。讲解与示例打开后自动记读。测验通过且必做内容完成后，首页登山者根据课程进度移动。
-- “学习记录与成就”展示 16 枚徽章。完成单元和技能的数量规则见 [ADR-006](docs/adr/ADR-006-数量成就.md)。历史用例与当前报告按版本区分。
+- “学习记录与成就”展示 17 枚徽章。首次复习或首次答对一整组复习题时，结果页会显示新解锁的徽章。完成单元和技能的数量规则见 [ADR-006](docs/adr/ADR-006-数量成就.md)。
 - 后端运行 `python -m pytest -q`、`ruff check .`、`ruff format --check .`。前端运行 `npm run build`、`npm test -- --run --exclude 'e2e/**'`。另在独立测试库和模拟 AI 后端运行 `npx playwright test e2e/cloudstep.spec.ts`。首次运行需安装 Chromium。
 - [本次回归记录](docs/evidence/achievements/验收记录.md)与 [AI 协作增量](docs/acu/学习进度协作.md)。
 

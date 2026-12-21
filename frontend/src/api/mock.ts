@@ -347,6 +347,7 @@ export async function getProgress(courseId: string): Promise<Progress> {
 
 const reviewStore = new Map<string, { projectId: string; question: Question; unitTitle: string }>();
 const reviewAnswers = new Map<string, ReviewAnswer>();
+const reviewScores: number[] = [];
 
 export async function getReviewQuestions(projectId: string, count = 5): Promise<ReviewQuestionsResult> {
   if (!projects.has(projectId)) throw new Error("找不到这条学习路径，或它已被归档");
@@ -383,9 +384,22 @@ export async function submitReviewAttempt(projectId: string, answers: ReviewAnsw
   });
   const correct = results.filter((r) => r.correct).length;
   const total = results.length;
+  const score = total ? Math.round((correct * 100) / total) : 0;
+  const unlockedTitles: string[] = [];
+  const reviewedAt = now();
+  if (total > 0) {
+    if (!earnedAt.has("review_first")) {
+      earnedAt.set("review_first", reviewedAt);
+      unlockedTitles.push("温故知新");
+    }
+    if (correct === total && !earnedAt.has("review_perfect")) {
+      earnedAt.set("review_perfect", reviewedAt);
+      unlockedTitles.push("复习满分");
+    }
+    reviewScores.push(score);
+  }
   return {
-    total, correct, score: total ? Math.round((correct * 100) / total) : 0,
-    results, reviewedAt: now(),
+    total, correct, score, results, reviewedAt, unlockedTitles,
   };
 }
 
@@ -394,7 +408,11 @@ export async function mockLearningStats(): Promise<LearningStats> {
     projects: projects.size, courses: courses.size, skillsTotal: courses.size,
     skillsCompleted: [...courses.values()].filter(c=>c.units.length && c.units.every(u=>u.status==="completed")).length,
     unitsTotal: [...courses.values()].reduce((n,c)=>n+c.units.length,0), unitsCompleted: [...courses.values()].reduce((n,c)=>n+c.progress.completedUnits,0), estimatedMinutes: 65, quizAttempts: 2, averageQuizScore: 92,
-    reviewAttempts: 0, averageReviewScore: null, activeDays: 2, currentStreakDays: 2,
+    reviewAttempts: reviewScores.length,
+    averageReviewScore: reviewScores.length
+      ? Math.round(reviewScores.reduce((sum, score) => sum + score, 0) / reviewScores.length)
+      : null,
+    activeDays: 2, currentStreakDays: 2,
     longestStreakDays: 2, lastStudiedAt: now(), recentEvents: [],
   };
 }
@@ -408,6 +426,7 @@ export async function mockAchievements(): Promise<Achievements> {
     ["streak_3","三日不断","连续学习 3 天","🔥",stats.longestStreakDays,3],
     ["active_5","学习习惯初养成","累计学习 5 天","📚",stats.activeDays,5],
     ["review_first","温故知新","完成第一次复习","🔁",stats.reviewAttempts,1],
+    ["review_perfect","复习满分","在一次复习中答对全部题目","🎯",Number(earnedAt.has("review_perfect")),1],
   ];
   for (const [kind,values,titles] of [
     ["units",[1,3,5,10,20,50,100],["第一级台阶","步履渐稳","初见山色","十级攀登","穿越山脊","漫步云端","百级登峰"]],

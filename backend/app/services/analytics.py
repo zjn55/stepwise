@@ -241,6 +241,7 @@ def _compute(db: Session, user_id: str) -> tuple[LearningStatsOut, dict[str, int
     quiz_scores: list[float] = []
     review_scores: list[float] = []
     perfect_quizzes = 0
+    perfect_review = 0
     activity_dates: list[date] = []
     for event in events:
         detail = _safe_detail(event.detail)
@@ -254,6 +255,9 @@ def _compute(db: Session, user_id: str) -> tuple[LearningStatsOut, dict[str, int
             score = detail.get("score")
             if isinstance(score, (int, float)):
                 review_scores.append(float(score))
+            total = detail.get("total")
+            if isinstance(total, int) and total > 0 and detail.get("correct") == total:
+                perfect_review = 1
         try:
             activity_dates.append(date.fromisoformat(event.created_at[:10]))
         except (TypeError, ValueError):
@@ -301,6 +305,7 @@ def _compute(db: Session, user_id: str) -> tuple[LearningStatsOut, dict[str, int
         "longest_streak_days": stats.longest_streak_days,
         "active_days": stats.active_days,
         "review_attempts": stats.review_attempts,
+        "perfect_review": perfect_review,
     }
     return stats, metrics
 
@@ -375,6 +380,14 @@ ACHIEVEMENTS: list[dict] = [
         "description": "完成第一次复习",
         "icon": "🔁",
         "metric": "review_attempts",
+        "target": 1,
+    },
+    {
+        "id": "review_perfect",
+        "title": "复习满分",
+        "description": "在一次复习中答对全部题目",
+        "icon": "🎯",
+        "metric": "perfect_review",
         "target": 1,
     },
     {
@@ -470,6 +483,10 @@ def unlock_completion(db: Session, user_id: str) -> list[str]:
     db.flush()
     _, units, skills, _ = _completion_counts(db, latest_courses_for_user(db, user_id))
     return _unlock(db, user_id, {"units_completed": units, "skills_completed": skills})
+
+
+def unlock_review(db: Session, user_id: str, *, perfect: bool) -> list[str]:
+    return _unlock(db, user_id, {"review_attempts": 1, "perfect_review": int(perfect)})
 
 
 def evaluate_achievements(db: Session, user_id: str) -> AchievementsOut:

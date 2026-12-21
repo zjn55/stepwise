@@ -17,6 +17,7 @@ from app.ai.parser import parse_skill_tree
 from app.ai.prompts import skill_tree_prompt, unified_context, unit_lesson_prompt
 from app.api import courses, projects
 from app.config import settings
+from app.services.analytics import record_event
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 
@@ -376,13 +377,14 @@ def test_learning_stats_and_achievements(client, headers):
     assert {"project_created", "unit_completed", "quiz_submitted"} <= set(kinds)
 
     achievements = client.get("/api/achievements", headers=headers).json()
-    assert achievements["totalCount"] == 16
+    assert achievements["totalCount"] == 17
     by_id = {item["id"]: item for item in achievements["items"]}
     assert by_id["first_project"]["unlocked"] is True
     assert by_id["first_unit"]["unlocked"] is True
     assert by_id["perfect_quiz"]["unlocked"] is True
     assert by_id["first_skill"]["unlocked"] is False
     assert by_id["review_first"]["unlocked"] is False
+    assert by_id["review_perfect"]["unlocked"] is False
     assert achievements["unlockedCount"] == 3
     assert by_id["first_project"]["unlockedAt"].endswith("Z")
 
@@ -442,12 +444,22 @@ def test_review_picks_from_completed_units_and_grades_on_server(client, headers)
     assert all(r["correct"] and r["explanation"] for r in graded["results"])
     assert graded["results"][0]["correctAnswer"]
     assert graded["reviewedAt"].endswith("Z")
+    assert graded["unlockedTitles"] == ["温故知新", "复习满分"]
 
     stats = client.get("/api/me/learning-stats", headers=headers2).json()
     assert stats["reviewAttempts"] == 1 and stats["averageReviewScore"] == 100
     achievements = client.get("/api/achievements", headers=headers2).json()
     unlocked = {i["id"]: i for i in achievements["items"]}
     assert unlocked["review_first"]["unlocked"] is True
+    assert unlocked["review_perfect"]["unlocked"] is True
+
+    repeat = client.post(
+        "/api/review/attempts",
+        headers=headers2,
+        json={"projectId": project2["id"], "answers": answers},
+    )
+    repeat.raise_for_status()
+    assert repeat.json()["unlockedTitles"] == []
 
     stolen = client.post(
         "/api/review/attempts",
@@ -462,6 +474,25 @@ def test_review_picks_from_completed_units_and_grades_on_server(client, headers)
         json={"projectId": project2["id"], "answers": []},
     )
     assert empty_answers.status_code == 422
+
+
+@pytest.mark.parametrize(("correct", "total"), [(199, 200), (3, 3)])
+def test_backfill_review_achievements(client, headers, correct, total):
+    client.get("/api/me/learning-stats", headers=headers).raise_for_status()
+    with db.SessionLocal() as session_db:
+        record_event(
+            session_db,
+            headers["X-User-Id"],
+            "review_submitted",
+            detail={"score": 100, "correct": correct, "total": total},
+        )
+        session_db.commit()
+
+    response = client.get("/api/achievements", headers=headers)
+    response.raise_for_status()
+    items = {item["id"]: item for item in response.json()["items"]}
+    assert items["review_first"]["unlocked"] is True
+    assert items["review_perfect"]["unlocked"] is (correct == total)
 
 
 def test_merge_guest_moves_v13_data(client):
