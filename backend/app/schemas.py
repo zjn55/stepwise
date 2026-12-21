@@ -226,6 +226,7 @@ class ReviewAttemptOut(CamelModel):
     score: int
     results: list[ReviewResultOut] = Field(default_factory=list)
     reviewed_at: str
+    unlocked_titles: list[str] = Field(default_factory=list)
 
 
 class CreateCourseIn(CamelModel):

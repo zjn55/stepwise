@@ -205,6 +205,12 @@ export default function ReviewPage() {
             </div>
           </div>
 
+          {!!result.unlockedTitles?.length && (
+            <div role="status" className="alert alert-success">
+              <Link to="/history">🏅 解锁成就 · {result.unlockedTitles.join("、")}　查看成就 →</Link>
+            </div>
+          )}
+
           <div className="review-result-list">
             {result.results.map((r, i) => {
               const origin = items.find((x) => x.reviewItemId === r.reviewItemId);

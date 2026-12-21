@@ -18,7 +18,7 @@ from ..schemas import (
     ReviewQuestionsOut,
     ReviewResultOut,
 )
-from ..services.analytics import latest_courses_for_project, record_event
+from ..services.analytics import latest_courses_for_project, record_event, unlock_review
 from ..services.grading import judge_question
 from ..services.readers import plan_of
 from ..services.recycling import touch_project
@@ -231,6 +231,9 @@ def submit_review(
             ],
         },
     )
+    unlocked_titles = unlock_review(
+        db, user_id, perfect=total > 0 and correct_count == total
+    )
     db.commit()
     return ReviewAttemptOut(
         total=total,
@@ -238,4 +241,5 @@ def submit_review(
         score=score,
         results=results,
         reviewed_at=reviewed_at,
+        unlocked_titles=unlocked_titles,
     )

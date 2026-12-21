@@ -111,13 +111,19 @@ test("云阶：从访客规划到账号合并、登录续学", async ({ page }) 
   await expect(page.locator(".review-card")).toBeVisible();
   for (let qi = 0; qi < 3; qi++) {
     const card = page.locator(".review-card");
-    if ((await card.locator(".quiz-blank").count()) > 0) await card.locator(".quiz-blank").fill("-l");
-    else await card.locator(".option").first().click();
+    if ((await card.locator(".quiz-blank").count()) > 0) {
+      await card.locator(".quiz-blank").fill("-l");
+    } else if (await card.locator(".quiz-progress").getByText("多选", { exact: true }).isVisible()) {
+      for (const n of [0, 1, 3]) await card.locator(".option").nth(n).click();
+    } else {
+      await card.locator(".option").nth(1).click();
+    }
     if (qi < 2) await card.getByRole("button", { name: /下一题/ }).click();
     else await card.getByRole("button", { name: "提交答案" }).click();
   }
   await expect(page.locator(".review-result")).toBeVisible();
   await expect(page.locator(".review-result")).toContainText("本次复习完成");
+  await expect(page.getByRole("status").filter({ hasText: "复习满分" })).toBeVisible();
   await shot("review-result");
 
   await page.setViewportSize({ width: 360, height: 844 });

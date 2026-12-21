@@ -285,6 +285,7 @@ export interface ReviewAttemptResult {
   score: number;
   results: ReviewResult[];
   reviewedAt: string;
+  unlockedTitles: string[];
 }
 
 export interface ApiErrorBody {
