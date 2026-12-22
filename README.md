@@ -5,7 +5,7 @@
 课程：Web 编程 · 期末大作业（AI 协作的 Web 应用开发）
 类别：题目Ⅰ 完整型 · 团队 3 人
 仓库：`https://github.com/zjn55/stepwise`（公开仓库，功能分支通过 PR 集成）
-课程演示使用临时隧道，访问地址及现场复核要求见课程提交版。详见 [C 组运行与部署指南](deploy/README.md)。
+支持使用 Docker Compose 在 Ubuntu 云服务器上部署。服务器启动、真实模型配置和公网访问见 [运行与部署指南](deploy/README.md)。
 
 > 名字取自《礼记·曲礼上》“拾级聚足，连步以上”（拾级读 **shè jí**）：一级一级踏稳，再登上一级。仓库名用 `stepwise`，避开 `shiji` 与“世纪、史记”同音。设计语言与界面词汇见 `docs/施工文档.md` 第 2.7 节。
 
@@ -40,6 +40,8 @@
 ⑤ 做测验 → 服务端判分 → 达到通过线并完成必做内容后，记录完成状态和数量成就
       ↓
 ⑥ 在首页续学或打开学习记录与成就，登录后可合并访客进度
+      ↓
+⑦ 从「我的路径」进入某条路径的复习，提交后查看逐题解析和新解锁的徽章
 ```
 
 **两条核心业务流程**（答辩按这两条演示）：
@@ -78,7 +80,7 @@ FastAPI
 stepwise/
 ├─ docs/                总纲 + A/B/C 三本手册 + 接口契约 + AI 协议 + 模块交接
 ├─ frontend/
-│  ├─ src/pages/        JobPage / PathsPage / SkillTreePage / CoursePage / HistoryPage / ProfilePage / LoginPage
+│  ├─ src/pages/        JobPage / PathsPage / SkillTreePage / CoursePage / ReviewPage / HistoryPage / ProfilePage / LoginPage
 │  ├─ src/components/   Layout / RichBody（Markdown 渲染）/ StudyCalendar（学习日历）/ QuizFlow / Hiker
 │  ├─ src/api/          client.ts（唯一出入口）、types.ts、mock.ts（离线假后端）
 │  └─ src/redesign.css  云阶 Cloudstep 改版样式（含 Markdown 富文本样式）
@@ -111,7 +113,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 
 # 前端（终端 2）
 cd frontend
-npm install
+npm ci --replace-registry-host=always
 npm run dev
 # 打开 http://localhost:5173（vite 只监听 localhost；用 127.0.0.1 会连不上）
 ```
@@ -122,6 +124,8 @@ npm run dev
 
 ## 8. 环境变量
 
+Docker Compose 读取仓库根目录的 `.env`。直接启动 FastAPI 时使用 `backend/.env`。配置真实模型的示例见 [Ubuntu 部署指南](deploy/README.md#ubuntu-云服务器部署)。
+
 | 变量 | 作用 | 位置 |
 | --- | --- | --- |
 | `AI_MODE` | `fake`（默认，离线假数据）/ `real`（真调模型） | backend `.env` |
@@ -131,9 +135,9 @@ npm run dev
 | `DATABASE_URL` | 默认 `sqlite:///./stepwise.db` | backend `.env` |
 | `CORS_ORIGINS` | 允许的前端域名，逗号分隔 | backend `.env` |
 | `VITE_USE_MOCK` | `true` 用前端假数据（离线开发页面） | frontend `.env.local` |
-| `VITE_API_BASE` | 后端地址；留空时走 Vite 代理 | frontend `.env.local` |
+| `VITE_API_BASE` | 后端地址。留空时请求同源，由 Vite 或 Nginx 转发 | frontend `.env.local`（开发）或前端构建参数（容器） |
 
-`.env` 一律进 `.gitignore`；线上通过平台环境变量注入。**任何密钥不得出现在前端产物或提交记录里。**
+模型密钥存放在服务器项目根目录的 `.env` 或托管平台的私密环境变量中。前端和提交记录中不得包含密钥。
 
 ## 9. Git 与协作
 
@@ -153,7 +157,7 @@ npm run dev
 | [`docs/施工文档-A-前端.md`](docs/施工文档-A-前端.md) | A 的个人施工手册（13 个任务 + 判据 + 自查；§0 说明哪些已就位） |
 | [`docs/施工文档-B-AI协议.md`](docs/施工文档-B-AI协议.md) | B 的个人施工手册（11 个任务 + 判据 + 自查） |
 | [`docs/施工文档-C-后端.md`](docs/施工文档-C-后端.md) | C 的个人施工手册（12 个任务 + 判据 + 自查） |
-| [`docs/接口契约.md`](docs/接口契约.md) | v1.5 接口契约：25 个接口的请求响应、错误码、路径回收与累计上传配额规则 |
+| [`docs/接口契约.md`](docs/接口契约.md) | v1.6 接口契约，含 25 个接口、按路径复习和复习成就响应 |
 | [`docs/前端改版与Markdown说明.md`](docs/前端改版与Markdown说明.md) | 云阶 Cloudstep 前端改版、学习日历、个人中心、Markdown 渲染与 OOM 修复说明 |
 | [`docs/模块交接与接口定义.md`](docs/模块交接与接口定义.md) | **三人交接的唯一依据**：逐接口 JSON 示例、B→C 函数签名、A→B 的 testid、文件归属、联调命令 |
 | [`docs/AI输出协议.md`](docs/AI输出协议.md) | 三段文本协议（ai-format v1.4，含 Markdown 排版与字数限制）、校验规则、提示词模板 |
@@ -165,21 +169,22 @@ npm run dev
 
 | 状态 | 内容 |
 | --- | --- |
-| 已完成 | 后端 25 接口、判分、进度、幂等锁、离线演示脚本、Docker 和 CI 配置；后端测试 167 项通过 |
+| 已完成 | 后端 25 接口、判分、进度、幂等锁、离线演示脚本、Docker 和 CI 配置 |
 | 已完成 | 前端云阶 Cloudstep 改版：首页 / 我的路径 / 技能树 / 课程页 / 复习巩固 / 学习记录 / 个人中心 / 登录页，含学习日历、Markdown 富文本渲染与移动端适配 |
 | 已完成 | 认证与访客合并、文件解析与累计上传配额（100 MB / 500,000 字符）、统一学习输入、技能树 / 单元 / 课堂内容生成、学习统计、成就、复习、预设模板、热门目标 |
 | 已完成 | 学习路径回收：按进度阶梯设置保留期、每日后台检查、过期/手动软删除归档、已完成路径浓缩卡片 |
 | 已完成（B 部分） | AI 生成链路：三段提示词、解析器、校验器、client/service、结构化日志、Markdown 输出协议（ai-format v1.4）、字数限制与测试 |
-| 进行中 | 前后端联调回归、公网部署与答辩材料准备 |
+| 已验证 | Ubuntu 22.04 下启动 Compose，并通过公网访问前端和后端健康检查 |
 
 - [项目文档与演示路线](docs/期末项目文档.md)涵盖八部分，列出界面入口、协作证据及验证边界。
 - 前端已接入学习日历、个人中心与 Markdown 教程，AI 输出协议为 v1.4。访客或账号可建课。提交一段话、附件或预设计划后，服务端推断标题。讲解与示例打开后自动记读。测验通过且必做内容完成后，首页登山者根据课程进度移动。
-- “学习记录与成就”展示 17 枚徽章。首次复习或首次答对一整组复习题时，结果页会显示新解锁的徽章。完成单元和技能的数量规则见 [ADR-006](docs/adr/ADR-006-数量成就.md)。
+- “学习记录与成就”展示 17 枚徽章。用户首次提交复习可解锁「温故知新」，首次答对一整组复习题可解锁「复习满分」，结果页会立即提示。徽章只发一次，已有满分记录会在打开成就页时补发。单元和技能的成就规则见 [ADR-006](docs/adr/ADR-006-数量成就.md)。
+- 访客首次从公网 HTTP 页面访问时也可创建访客标识。刷新后沿用同一个浏览器保存的标识。正式访问建议使用 HTTPS。
 - 后端运行 `python -m pytest -q`、`ruff check .`、`ruff format --check .`。前端运行 `npm run build`、`npm test -- --run --exclude 'e2e/**'`。另在独立测试库和模拟 AI 后端运行 `npx playwright test e2e/cloudstep.spec.ts`。首次运行需安装 Chromium。
 - [本次回归记录](docs/evidence/achievements/验收记录.md)与 [AI 协作增量](docs/acu/学习进度协作.md)。
 
 ## 12. 已知限制
 
 - 最近访问的课程入口依赖当前浏览器记录。登录账号可通过“我的路径”重新选课并读取服务端进度。
-- 复习抽题与热门目标已有服务端接口，独立复习界面及前端热度联动仍待接入。
-- 进程内生成锁不覆盖多实例。容器检查与本地模拟 AI 不覆盖公网可访问性及真实模型质量。
+- 热门目标已有服务端接口，前端热度联动待接入。
+- 进程内生成锁只适用于单实例。健康检查可以确认服务状态和 AI 模式，真实模型调用需通过新建学习路径验证。

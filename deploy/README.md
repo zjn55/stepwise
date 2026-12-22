@@ -1,5 +1,29 @@
 # 拾级 · C 组运行与部署指南
 
+## Ubuntu 云服务器部署
+
+安装 Docker 和 Compose 后，在服务器的项目根目录运行。若当前账号有 Docker 访问权限，可省略 `sudo`。
+
+```bash
+sudo docker compose up -d --build --wait
+curl -fsS http://127.0.0.1:8080/healthz
+```
+
+默认使用 SQLite 持久卷和模拟 AI。若启用真实模型，在项目根目录创建权限为 `600` 的 `.env`。以 DeepSeek 为例，填写以下配置并替换密钥占位符。[DeepSeek API 文档](https://api-docs.deepseek.com/zh-cn/quick_start/your_first_api_call/)
+
+```dotenv
+AI_MODE=real
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=deepseek-flash
+LLM_API_KEY=替换为服务商提供的密钥
+```
+
+保存后执行 `sudo docker compose up -d --wait`。健康检查中的 `aiMode` 应显示 `real`。打开首页新建一条路径，确认真实模型能生成技能树。
+
+正式公网访问可用 Nginx 或 Caddy 将 HTTPS 请求反向代理到 `127.0.0.1:8080`。若临时用公网 IP 验收，将 `compose.yaml` 中 `web` 的端口映射改为 `"0.0.0.0:8080:80"`，再运行 `sudo docker compose up -d --wait web`。云防火墙只需对测试来源放行 TCP 8080，访问地址为 `http://<服务器公网 IP>:8080/`。独立的后端端口 `8000` 保留本机绑定。
+
+更新源码后重新构建容器。只改前端时，在后端已运行的情况下可执行 `sudo docker compose up -d --build --no-deps web`。
+
 ## 本机启动
 
 安装带 Compose v2 的 Docker 后，从仓库根目录执行以下命令。
@@ -63,7 +87,7 @@ Compose 从仓库根目录的环境或本地 `.env` 读取变量。直接运行�
 
 ## 托管部署
 
-以下为配置步骤，尚未创建线上实例。
+以下为 Render 和 Cloudflare Pages 的配置示例。
 
 1. 在 Render 用根目录的 [render.yaml](../render.yaml) 创建 Blueprint。设置 `DATABASE_URL` 指向持久 PostgreSQL 实例，`CORS_ORIGINS` 填写前端生产域名。使用单实例，健康检查路径为 `/healthz`。配置指定 `main` 的 CI 通过后触发构建。见 [Render Blueprint 参数](https://render.com/docs/blueprint-spec)。
 2. Cloudflare Pages 使用 Git 集成，生产分支选 `main`，根目录选 `frontend`，构建命令填 `npm run build`，输出目录填 `dist`。设置 `NODE_VERSION=22`、`VITE_USE_MOCK=false`、`VITE_API_BASE` 为实际 Render 地址。可设 `NPM_CONFIG_REPLACE_REGISTRY_HOST=always` 以使用构建机的 npm 源。见 [Pages 构建配置](https://developers.cloudflare.com/pages/configuration/build-configuration/)。
