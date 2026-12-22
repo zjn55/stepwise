@@ -38,7 +38,9 @@ const LAST_COURSE_KEY = "stepwise.lastCourseId";
 export function userId(): string {
   let id = localStorage.getItem(USER_KEY);
   if (!id) {
-    id = crypto.randomUUID();
+    // Unlike randomUUID(), getRandomValues() is also available on HTTP.
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
     localStorage.setItem(USER_KEY, id);
   }
   return id;
