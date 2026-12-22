@@ -111,6 +111,25 @@ def test_success_first_try(monkeypatch, env):
     assert req["json"]["messages"] == [{"role": "user", "content": "hello prompt"}]
 
 
+@pytest.mark.parametrize(
+    ("base_url", "model", "expected"),
+    [
+        ("https://api.deepseek.com", "deepseek-flash", {"type": "disabled"}),
+        ("https://api.deepseek.com/v1", "deepseek-flash", {"type": "disabled"}),
+        ("https://fake.local/v1", "deepseek-flash", None),
+        ("https://api.deepseek.com", "deepseek-v4-pro", None),
+    ],
+)
+def test_thinking_is_disabled_only_for_native_deepseek_flash(
+    monkeypatch, env, base_url, model, expected
+):
+    monkeypatch.setattr(settings, "llm_base_url", base_url)
+    monkeypatch.setattr(settings, "llm_model", model)
+    calls = install(monkeypatch, [ok()])
+    call()
+    assert calls[0]["json"].get("thinking") == expected
+
+
 def test_empty_choices_returns_empty_text(monkeypatch, env):
     install(
         monkeypatch, [httpx.Response(200, json={}, request=httpx.Request("POST", URL))]

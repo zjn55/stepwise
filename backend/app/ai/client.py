@@ -54,6 +54,12 @@ async def call_llm(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    # DeepSeek Flash can exhaust the output budget on reasoning before emitting the document.
+    if (
+        settings.llm_model == "deepseek-flash"
+        and httpx.URL(url).host == "api.deepseek.com"
+    ):
+        payload["thinking"] = {"type": "disabled"}
 
     last_err = ""
     for attempt in range(1, settings.llm_max_attempts + 1):
